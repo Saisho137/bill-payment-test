@@ -9,7 +9,9 @@ const config = {
       'always',
       ['frontend', 'backend', 'infra', 'ci', 'deps', 'repo', 'docs', 'e2e']
     ]
-  }
+  },
+  // Dependabot writes its own subjects/bodies (long titles, release-note links): not ours to lint
+  ignores: [(message) => message.includes('Signed-off-by: dependabot[bot]')]
 };
 
 export default config;
