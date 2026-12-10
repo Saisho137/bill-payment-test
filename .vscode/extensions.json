@@ -1,0 +1,12 @@
+{
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "EditorConfig.EditorConfig",
+    "Orta.vscode-jest",
+    "Prisma.prisma",
+    "hashicorp.terraform",
+    "ms-playwright.playwright",
+    "deque-systems.vscode-axe-linter"
+  ]
+}

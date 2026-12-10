@@ -30,3 +30,6 @@ blob-report/
 # OS / editor
 .DS_Store
 *.log
+
+# Brand guard pattern (the forbidden term must never be committed)
+.brand-guard.local

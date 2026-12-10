@@ -1,0 +1,32 @@
+# Weekly dependency PRs. Minor/patch updates are grouped into one PR per ecosystem directory;
+# majors arrive one PR per package. Each app directory is added when the app is scaffolded.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    # Same window as min-release-age in .npmrc: npm would reject anything newer
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # Actions are pinned by SHA (with the tag as a comment): Dependabot bumps both
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
