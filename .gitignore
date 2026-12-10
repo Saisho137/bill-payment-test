@@ -1,0 +1,32 @@
+# Private reference material (brand manuals, test instructions) - never published
+docs/
+
+# Local-only notes and agent instructions
+CLAUDE.md
+AWS-FREE-PLAN-SETUP.md
+.claude/settings.local.json
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.tfvars
+!*.tfvars.example
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Test artifacts
+test-results/
+playwright-report/
+blob-report/
+
+# OS / editor
+.DS_Store
+*.log
