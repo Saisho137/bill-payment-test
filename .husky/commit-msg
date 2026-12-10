@@ -1,0 +1,2 @@
+npx --no -- commitlint --edit "$1"
+sh scripts/brand-guard.sh "$1"
