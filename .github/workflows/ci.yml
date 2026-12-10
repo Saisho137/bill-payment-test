@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A new push to a PR cancels its previous run; runs on main always finish
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  repo:
+    name: Repo · Format · Commits · Brand guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history so commitlint and the brand guard can read every commit of the PR
+          fetch-depth: 0
+
+      # Node from package.json#volta; npm cache is automatic (devEngines.packageManager is npm)
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+
+      # devEngines rejects an npm outside 11.10–11.x: use the exact one pinned for Volta
+      - run: npm install -g "npm@$(node -p "require('./package.json').volta.npm")"
+      - run: npm ci
+
+      - run: npm run format:check
+
+      - name: Lint commit messages
+        if: github.event_name == 'pull_request'
+        run: >-
+          npx --no -- commitlint
+          --from ${{ github.event.pull_request.base.sha }}
+          --to ${{ github.event.pull_request.head.sha }}
+          --verbose
+
+      # The forbidden term lives only in a secret; Dependabot PRs get no secrets
+      - name: Brand guard (files)
+        env:
+          BRAND_GUARD_PATTERN: ${{ secrets.BRAND_GUARD_PATTERN }}
+          BRAND_GUARD_OPTIONAL: ${{ github.actor == 'dependabot[bot]' }}
+        run: sh scripts/brand-guard.sh
+
+      - name: Brand guard (commit messages)
+        if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+        env:
+          BRAND_GUARD_PATTERN: ${{ secrets.BRAND_GUARD_PATTERN }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git log --format=%B "$BASE..$HEAD" > "$RUNNER_TEMP/messages.txt"
+          sh scripts/brand-guard.sh "$RUNNER_TEMP/messages.txt"
