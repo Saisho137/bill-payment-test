@@ -1,5 +1,7 @@
 # bill-payment-test
 
+[![CI](https://github.com/Saisho137/bill-payment-test/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Saisho137/bill-payment-test/actions/workflows/ci.yml)
+
 Mobile-first checkout demo: a product catalog where customers pay with a credit card through a third-party payment gateway sandbox, with stock, customers, transactions and deliveries handled by a NestJS API.
 
 > Work in progress. The implementation plan lives in [`.claude/plans/implementation-plan.md`](.claude/plans/implementation-plan.md).
