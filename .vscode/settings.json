@@ -1,0 +1,23 @@
+{
+  // Prettier formats, ESLint fixes (and owns the import order)
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit",
+    "source.organizeImports": "never"
+  },
+  // Same as printWidth in .prettierrc
+  "editor.rulers": [100],
+  // Each app has its own ESLint flat config
+  "eslint.workingDirectories": [{ "mode": "auto" }],
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+  "typescript.preferences.preferTypeOnlyAutoImports": true,
+  "typescript.updateImportsOnFileMove.enabled": "always",
+  "search.exclude": {
+    "**/coverage": true,
+    "**/dist": true,
+    "**/test-results": true,
+    "**/playwright-report": true,
+    "**/.terraform": true
+  }
+}
