@@ -21,9 +21,35 @@ npm install            # root tooling: Prettier, commitlint, husky hooks
 docker compose up -d   # local PostgreSQL
 ```
 
+### Backend (`backend/`)
+
+```bash
+cd backend
+cp .env.example .env   # local settings (PostgreSQL from docker compose on port 5433)
+npm install
+npm run db:migrate     # apply migrations
+npm run build && npm run db:seed
+npm run start:dev      # http://localhost:3000/api/v1/products · Swagger: http://localhost:3000/api/docs
+npm run test:cov       # unit + e2e (HTTP) tests with coverage
+```
+
+NestJS 11 (CommonJS) with Prisma 7. Hexagonal layout: `src/contexts/<context>/{domain,application,infrastructure}` (framework-free domain and use cases returning `Result`s), `src/entry-points/api` (controllers, RFC 9457 errors) and `src/shared`. ESLint enforces that dependencies only point inwards.
+
+Cross-cutting safeguards:
+
+- **Sensitive data sanitizer** (`src/shared/security/sensitive-data.ts`): every log entry and error detail goes through it. It redacts PII and secrets by key, scrubs free text (emails, card numbers, bearer tokens, gateway keys, connection strings) and drops stack traces outside local development.
+- **Layered rate limiting**, in memory: a generous per-IP flood guard, a per-session limit keyed by an anonymous signed session (`POST /api/v1/sessions` sets an `HttpOnly`, `SameSite=Strict` cookie) and a strict per-IP limit on minting sessions, so rotating tokens does not bypass it. Keys are HMAC fingerprints and the counter store has a hard size bound. 429 responses are problem+json with `Retry-After`.
+
 ### Repository conventions
 
 - [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint (`commit-msg` hook and CI).
 - One branch and one pull request per feature; `main` only receives merged PRs.
-- `pre-commit` formats staged files and runs the brand guard; `pre-push` runs `npm run prepush`.
+- `pre-commit` only runs the brand guard. `pre-push` runs `npm run prepush` once per push: Prettier (`format:fix`), the brand guard and, per app, ESLint with autofix, typecheck, tests with coverage and build. If it changes any file the push stops so the fixes get committed. CI therefore checks lint, types, tests and build, not formatting.
 - Brand guard: `scripts/brand-guard.sh` blocks a forbidden term in tracked files and commit messages. The term is read from the `BRAND_GUARD_PATTERN` secret in CI or from the gitignored `.brand-guard.local` file locally.
+
+## Known limitations
+
+These are deliberate trade-offs to keep the demo inside the AWS free credits with minimal infrastructure:
+
+- **No end-to-end encryption between CloudFront and the API instance.** Browsers talk HTTPS to CloudFront, but CloudFront reaches the EC2 origin over plain HTTP. TLS on that leg needs a certificate for a domain we own (one cannot be issued for the instance's `amazonaws.com` hostname), plus a load balancer or a certificate on the instance. Mitigations: the card number never reaches our backend (it is tokenized in the browser), the instance only accepts traffic from CloudFront's origin-facing IP ranges, and every request must carry the shared `X-Origin-Verify` secret. A real deployment would add a custom domain with an ACM certificate (or an ALB/API Gateway with TLS to the origin).
+- **In-memory state instead of Redis.** Caches and rate-limit counters live in the API process memory. ElastiCache/Redis would exceed the infrastructure budget; with a single instance the behaviour is consistent, and scaling out would only require swapping the storage adapter.
