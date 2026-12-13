@@ -4,9 +4,8 @@ import { aCustomer, customerProps } from '../../../../test/builders/checkout.bui
 import { sequentialIds } from '../../../../test/fakes/fixed-clock';
 import { InMemoryCustomerRepository } from '../../../../test/fakes/in-memory-customer.repository';
 import { UnexpectedError } from '../../../shared/domain/domain-error';
-import { CustomerNotFoundError, InvalidCustomerError } from '../domain/customer.errors';
+import { InvalidCustomerError } from '../domain/customer.errors';
 
-import { GetCustomerUseCase } from './get-customer.use-case';
 import { RegisterCustomerUseCase } from './register-customer.use-case';
 
 const { id: _id, ...input } = customerProps();
@@ -73,17 +72,5 @@ describe('RegisterCustomerUseCase', () => {
     )._unsafeUnwrapErr();
 
     expect(error).toBeInstanceOf(UnexpectedError);
-  });
-});
-
-describe('GetCustomerUseCase', () => {
-  it('returns the customer or a not found error', async () => {
-    const customer = aCustomer();
-    const useCase = new GetCustomerUseCase(new InMemoryCustomerRepository([customer]));
-
-    expect((await useCase.execute(customer.id))._unsafeUnwrap()).toBe(customer);
-    expect((await useCase.execute('missing'))._unsafeUnwrapErr()).toBeInstanceOf(
-      CustomerNotFoundError
-    );
   });
 });

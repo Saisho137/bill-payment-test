@@ -113,22 +113,15 @@ describe('Checkout API (e2e)', () => {
   });
 
   describe('customers', () => {
-    it('masks personal data and does not duplicate an existing email', async () => {
+    it('reuses an existing email and answers exactly like a new registration', async () => {
       const again = await request(app.getHttpServer())
         .post('/api/v1/customers')
         .send({ ...customerBody, email: 'ANA.PEREZ@example.com', fullName: 'Otra Persona' })
-        .expect(200);
+        .expect(201);
 
-      expect(again.body).toEqual({
-        id: customerId,
-        email: 'a***@e***.com',
-        phone: '******4567',
-        legalIdType: 'CC',
-        legalId: '*******050'
-      });
-      await request(app.getHttpServer())
-        .get(`/api/v1/customers/${customerId}`)
-        .expect(200, again.body);
+      expect(again.body).toEqual({ id: customerId });
+      const stored = await fakes.customers.findById(customerId);
+      expect(stored._unsafeUnwrap()?.fullName).toBe(customerBody.fullName);
     });
 
     it('validates the request shape and the domain rules', async () => {
@@ -147,10 +140,8 @@ describe('Checkout API (e2e)', () => {
       expect(domain.body).toMatchObject({ code: 'INVALID_CUSTOMER', field: 'phone' });
     });
 
-    it('answers 404 for an unknown customer', async () => {
-      await request(app.getHttpServer())
-        .get(`/api/v1/customers/${uuid(999)}`)
-        .expect(404);
+    it('does not expose customers by id', async () => {
+      await request(app.getHttpServer()).get(`/api/v1/customers/${customerId}`).expect(404);
     });
   });
 
