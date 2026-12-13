@@ -55,7 +55,7 @@ Payment flow and resilience:
 - **Double-charge protection at the gateway**: our transaction id is the gateway reference, which the gateway refuses to reuse; a retried charge that hits a duplicate adopts the existing one.
 - **Outbound calls**: per-attempt timeouts, retries with exponential backoff and full jitter within a time budget (below CloudFront's origin timeout) and a circuit breaker that fails fast while the gateway is down.
 - **Asynchronous result**: clients poll `GET /transactions/:id` (lazy sync); an in-process reconciler (every 15 s, exponential backoff with jitter per transaction) finishes payments nobody polls, recovers charges whose response was lost (lookup by reference) and expires them after one hour.
-- **Card testing guard**: few payment attempts per session and per customer email (keyed by an HMAC of the email).
+- **Card testing guard**: few payment attempts per session (default 5 every 10 minutes) and per customer email (default 5 every 15 minutes, keyed by an HMAC of the email). A 429 answer carries `Retry-After` and `retryAfterSeconds`, and the UI tells the customer how long to wait. The limits are environment variables (`RATE_LIMIT_PAYMENT_PER_10_MINUTES`, `RATE_LIMIT_PAYMENT_PER_EMAIL_15_MINUTES`): the demo deployment raises them so evaluators can repeat the flow; a real store would keep them low.
 - Card data never reaches the backend (tokenized in the browser). Consent tokens are single-use and fetched per checkout.
 
 Sandbox test cards: `4242 4242 4242 4242` → approved, `4111 1111 1111 1111` → declined (any future expiry date, any 3-digit CVC). The sandbox refuses to tokenize any other number.
@@ -81,6 +81,18 @@ UI notes:
 - Mobile first (reference: iPhone SE, 375×667 CSS px), fluid type, `dvh` and safe-area insets, `prefers-reduced-motion`.
 - Light and dark themes from the same semantic tokens: each token resolves per scheme with `light-dark()`; `color-scheme` follows the system, and a header toggle can pin it (no flash on load, no inline scripts).
 - Product images are small SVG illustrations (≈1 KB each, sharp at any density) with explicit dimensions, `fetchpriority="high"` on the first and lazy loading for the rest; cards align their regions across a row with CSS subgrid.
+
+### Checkout flow (frontend)
+
+1. **Product page** (`/`): stock, price and quantity; "Pagar con tarjeta de crédito" starts the checkout.
+2. **Card and delivery** (`/checkout/:productId/details`, native `<dialog>` over the catalog): customer, delivery and card data validated in the browser (Luhn, Visa/Mastercard detection with logos, expiry, Colombian phone and documents). The customer is registered and the card is **tokenized directly with the gateway**: the card number and CVC never reach our backend, and the payload is encrypted with the gateway's RSA key (JWE, `RSA-OAEP-256` + `A256GCM`) relayed by our API, because the gateway does not let browsers read it.
+3. **Summary** (`/checkout/:productId/summary`, bottom-sheet backdrop over the catalog): server-side quote (product amount, base fee, delivery fee), delivery and card recap, and the two mandatory consents (single-use tokens, fetched fresh every time).
+4. **Status** (`/checkout/status/:id`): polling with backoff until the payment is final.
+5. **Back to the product page**: automatic after an approval (with a "stay here" option), refetching the catalog so the new stock shows.
+
+Resilience: the checkout lives in Redux and is persisted after every action. Progress and the idempotency key go to `localStorage`, shared by tabs so a second tab cannot pay twice. Personal data and the card token go to `sessionStorage`, with expiry; the card number and CVC are never stored. A refresh restores any step. A refresh in the middle of the payment asks the API for the transaction registered under the idempotency key, and retries safely if it never arrived.
+
+Local configuration (`frontend/.env.local`, ignored by git): `VITE_PAYMENT_GATEWAY_URL` and `VITE_PAYMENT_GATEWAY_PUBLIC_KEY` (sandbox values from the brief).
 
 ### Repository conventions
 
