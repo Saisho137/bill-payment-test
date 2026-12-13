@@ -1,0 +1,17 @@
+{
+  "$comment": "Single source for the SPA's Content-Security-Policy: CloudFront's response headers policy (infra) and the Playwright preview server both build it from here. PAYMENT_GATEWAY_ORIGIN is replaced with the gateway origin the bundle tokenizes cards against.",
+  "contentSecurityPolicy": {
+    "default-src": ["'self'"],
+    "script-src": ["'self'"],
+    "style-src": ["'self'"],
+    "img-src": ["'self'", "data:"],
+    "font-src": ["'self'"],
+    "connect-src": ["'self'", "PAYMENT_GATEWAY_ORIGIN"],
+    "manifest-src": ["'self'"],
+    "object-src": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "frame-ancestors": ["'none'"]
+  },
+  "permissionsPolicy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+}
