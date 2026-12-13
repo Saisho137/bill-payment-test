@@ -1,2 +1,3 @@
-npx --no -- lint-staged
+# Only the brand guard runs per commit: once a forbidden term is committed it lives in the
+# history. Formatting, lint, types, tests and build run once per push (`npm run prepush`).
 sh scripts/brand-guard.sh
