@@ -66,4 +66,20 @@ describe('CatalogPage', () => {
 
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
   });
+
+  it('explains that the demo is off when CloudFront answers for the stopped API', async () => {
+    mockApi({
+      'GET /products': () =>
+        json(
+          { status: 503, code: 'DEMO_OFFLINE', detail: 'La demo está apagada en este momento.' },
+          503
+        )
+    });
+    renderPage(<CatalogPage />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'La demo está apagada' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
