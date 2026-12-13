@@ -23,6 +23,12 @@ export class ApiProblemResponse {
   @ApiProperty({ description: 'Correlates with the X-Request-Id header and the logs' })
   readonly traceId!: string;
 
+  @ApiPropertyOptional({
+    description: 'Seconds to wait before retrying (429 answers)',
+    example: 600
+  })
+  readonly retryAfterSeconds?: number;
+
   @ApiPropertyOptional({ type: [String], description: 'Field-level validation messages' })
   readonly errors?: string[];
 }

@@ -1,4 +1,10 @@
-import { type ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
+import {
+  type ExecutionContext,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  SetMetadata
+} from '@nestjs/common';
 import {
   ThrottlerGuard,
   type ThrottlerLimitDetail,
@@ -96,10 +102,13 @@ export function buildThrottlerOptions(
   };
 }
 
-/** Same guard, plus the standard `Retry-After` header (the library only sets `Retry-After-<name>`) */
+/**
+ * Same guard, plus the standard `Retry-After` header (the library only sets `Retry-After-<name>`)
+ * and `retryAfterSeconds` in the problem body, so clients can tell users how long to wait.
+ */
 @Injectable()
 export class ClientThrottlerGuard extends ThrottlerGuard {
-  protected override async throwThrottlingException(
+  protected override throwThrottlingException(
     context: ExecutionContext,
     detail: ThrottlerLimitDetail
   ): Promise<void> {
@@ -107,6 +116,12 @@ export class ClientThrottlerGuard extends ThrottlerGuard {
       .switchToHttp()
       .getResponse<Response>()
       .setHeader('Retry-After', String(detail.timeToBlockExpire));
-    return super.throwThrottlingException(context, detail);
+    throw new HttpException(
+      {
+        message: 'Too many requests, try again later',
+        retryAfterSeconds: detail.timeToBlockExpire
+      },
+      HttpStatus.TOO_MANY_REQUESTS
+    );
   }
 }

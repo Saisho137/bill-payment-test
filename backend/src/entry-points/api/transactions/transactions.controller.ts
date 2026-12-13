@@ -39,7 +39,10 @@ export class TransactionsController {
     description:
       'Idempotent: repeating the request with the same Idempotency-Key returns the same ' +
       'transaction without charging again (header Idempotent-Replayed: true). The final status ' +
-      'arrives asynchronously: poll GET /transactions/{id}.'
+      'arrives asynchronously: poll GET /transactions/{id}.\n\n' +
+      'Rate limits (in memory, configurable through environment variables): payment attempts per ' +
+      'browser session (default 5 every 10 minutes) and per customer email (default 5 every 15 ' +
+      'minutes). A 429 answer carries Retry-After and retryAfterSeconds.'
   })
   @ApiHeader({
     name: 'Idempotency-Key',
@@ -53,7 +56,10 @@ export class TransactionsController {
     description: 'Out of stock, total changed or request in progress'
   })
   @ApiUnprocessableEntityResponse({ type: ApiProblemResponse })
-  @ApiTooManyRequestsResponse({ type: ApiProblemResponse })
+  @ApiTooManyRequestsResponse({
+    type: ApiProblemResponse,
+    description: 'Too many payment attempts'
+  })
   async create(
     @IdempotencyKey() idempotencyKey: string,
     @Body() body: CreateTransactionRequest,
