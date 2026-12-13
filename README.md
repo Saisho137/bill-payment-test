@@ -40,6 +40,23 @@ Cross-cutting safeguards:
 - **Sensitive data sanitizer** (`src/shared/security/sensitive-data.ts`): every log entry and error detail goes through it. It redacts PII and secrets by key, scrubs free text (emails, card numbers, bearer tokens, gateway keys, connection strings) and drops stack traces outside local development.
 - **Layered rate limiting**, in memory: a generous per-IP flood guard, a per-session limit keyed by an anonymous signed session (`POST /api/v1/sessions` sets an `HttpOnly`, `SameSite=Strict` cookie) and a strict per-IP limit on minting sessions, so rotating tokens does not bypass it. Keys are HMAC fingerprints and the counter store has a hard size bound. 429 responses are problem+json with `Retry-After`.
 
+### Frontend (`frontend/`)
+
+```bash
+cd frontend
+npm install
+npm run dev            # http://localhost:5173 (proxies /api to the backend on :3000)
+npm run test:cov       # Jest + Testing Library with coverage
+```
+
+React 19 + Vite SPA with Redux Toolkit (RTK Query for server state, slices for the checkout flow) and native CSS Modules. Clean Architecture folders: `domain` (pure rules: quantities, money), `application` (store slices, hooks, theme), `infrastructure` (API, storage), `presentation` (pages and business components: molecules, organisms, templates) and `shared/ui` (generic Atomic Design system: atoms, molecules). ESLint enforces the layer boundaries.
+
+UI notes:
+
+- Mobile first (reference: iPhone SE, 375×667 CSS px), fluid type, `dvh` and safe-area insets, `prefers-reduced-motion`.
+- Light and dark themes from the same semantic tokens: each token resolves per scheme with `light-dark()`; `color-scheme` follows the system, and a header toggle can pin it (no flash on load, no inline scripts).
+- Product images are small SVG illustrations (≈1 KB each, sharp at any density) with explicit dimensions, `fetchpriority="high"` on the first and lazy loading for the rest; cards align their regions across a row with CSS subgrid.
+
 ### Repository conventions
 
 - [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint (`commit-msg` hook and CI).
