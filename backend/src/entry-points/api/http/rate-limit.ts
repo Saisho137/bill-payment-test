@@ -13,6 +13,7 @@ import type { SessionTokenService } from '../../../shared/infrastructure/securit
 import { readCookie } from './cookies';
 
 const SESSION_ISSUANCE = 'rate-limit:session-issuance';
+const PAYMENT_ATTEMPT = 'rate-limit:payment-attempt';
 
 /** The throttler hands trackers an untyped request: only what we read */
 interface TrackedRequest {
@@ -24,14 +25,22 @@ const MINUTE = 60_000;
 /** Marks the endpoint that creates sessions: it gets its own, much stricter, per-IP limit */
 export const SessionIssuance = () => SetMetadata(SESSION_ISSUANCE, true);
 
+/** Marks the payment endpoint: on top of the usual limits, few attempts per session */
+export const PaymentAttempt = () => SetMetadata(PAYMENT_ATTEMPT, true);
+
 const isSessionIssuance = (context: ExecutionContext): boolean =>
   Reflect.getMetadata(SESSION_ISSUANCE, context.getHandler()) === true;
+
+const isPaymentAttempt = (context: ExecutionContext): boolean =>
+  Reflect.getMetadata(PAYMENT_ATTEMPT, context.getHandler()) === true;
 
 /**
  * Layered, in-memory rate limiting (no Redis: infra budget, single instance):
  * - `ip`: generous flood guard per viewer IP (mobile carriers put many users behind one IP).
  * - `session`: the everyday limit, per anonymous session. Falls back to the IP without one.
  * - `session-issue`: minting sessions is limited per IP, so rotating tokens does not help.
+ * - `payment`: few payment attempts per session (card testing); the use case also limits per
+ *   customer email, whatever session or IP is used.
  * Keys are HMAC fingerprints (no raw IPs or tokens in memory) and are global per client, not
  * per route as the library default.
  */
@@ -74,6 +83,14 @@ export function buildThrottlerOptions(
         getTracker: byIp,
         generateKey: perClient,
         skipIf: (context) => !isSessionIssuance(context)
+      },
+      {
+        name: 'payment',
+        ttl: 10 * MINUTE,
+        limit: config.rateLimit.paymentPer10Minutes,
+        getTracker: bySession,
+        generateKey: perClient,
+        skipIf: (context) => !isPaymentAttempt(context)
       }
     ]
   };

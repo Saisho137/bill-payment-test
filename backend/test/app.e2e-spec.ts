@@ -1,47 +1,17 @@
-import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 
-import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/configure-app';
 import { PRODUCT_REPOSITORY } from '../src/contexts/products/domain/product.repository';
-import { PrismaService } from '../src/shared/infrastructure/prisma/prisma.service';
 
 import { aProduct } from './builders/product.builder';
+import { createTestApp } from './create-test-app';
 import { InMemoryProductRepository } from './fakes/in-memory-product.repository';
 
-const BASE_ENV = {
-  NODE_ENV: 'test',
-  LOG_LEVEL: 'silent',
-  DATABASE_URL: 'postgresql://unused:unused@localhost:1/unused'
-};
-
-const prismaStub = {
-  $queryRaw: jest.fn(() => Promise.resolve([1])),
-  $connect: jest.fn(),
-  $disconnect: jest.fn(),
-  onModuleInit: jest.fn(),
-  onModuleDestroy: jest.fn()
-};
-
-/** The real AppModule and HTTP pipeline, with the database replaced by test doubles */
-async function createApp(
+const createApp = (
   env: Record<string, string>,
   repository = new InMemoryProductRepository([aProduct()])
-): Promise<NestExpressApplication> {
-  // ConfigModule reads process.env when the testing module compiles
-  Object.assign(process.env, BASE_ENV, env);
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(PrismaService)
-    .useValue(prismaStub)
-    .overrideProvider(PRODUCT_REPOSITORY)
-    .useValue(repository)
-    .compile();
-  const app = configureApp(moduleRef.createNestApplication<NestExpressApplication>());
-  await app.init();
-  return app;
-}
+) => createTestApp(env, [[PRODUCT_REPOSITORY, repository]]);
 
 describe('HTTP API (e2e)', () => {
   const product = aProduct();
@@ -241,9 +211,6 @@ describe('Rate limiting (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
-    for (const key of Object.keys(process.env).filter((name) => name.startsWith('RATE_LIMIT_'))) {
-      delete process.env[key];
-    }
   });
 
   it('limits each session separately and answers 429 problem+json with Retry-After', async () => {
@@ -283,7 +250,6 @@ describe('HTTP API behind CloudFront (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
-    delete process.env['ORIGIN_VERIFY_SECRET'];
   });
 
   it('rejects requests that skip CloudFront', async () => {
