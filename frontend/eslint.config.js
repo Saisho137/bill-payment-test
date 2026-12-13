@@ -107,6 +107,15 @@ export default defineConfig(
     }
   },
   {
+    // Playwright runs in Node; its fixtures' `use` callback is not a React hook
+    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    languageOptions: { globals: globals.node },
+    rules: {
+      'react-hooks/rules-of-hooks': 'off',
+      'import-x/no-restricted-paths': 'off'
+    }
+  },
+  {
     files: ['**/*.{js,cjs}'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: { globals: { ...globals.node } }
