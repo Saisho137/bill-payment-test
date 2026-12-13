@@ -10,7 +10,7 @@ updates:
     open-pull-requests-limit: 5
     # Same window as min-release-age in .npmrc: npm would reject anything newer
     cooldown:
-      default-days: 3
+      default-days: 2
     commit-message:
       prefix: chore
       include: scope
@@ -18,13 +18,54 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
+  - package-ecosystem: npm
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      nestjs:
+        patterns: ['@nestjs/*']
+      prisma:
+        patterns: ['prisma', '@prisma/*']
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint supports typescript <6.1 (TypeScript 7 is the native port)
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # Must match the Node major pinned in package.json#volta (24)
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+
+  # Docker base image of the API
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # Must match the Node major pinned in package.json#volta (24)
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
   # Actions are pinned by SHA (with the tag as a comment): Dependabot bumps both
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
     cooldown:
-      default-days: 3
+      default-days: 2
     commit-message:
       prefix: ci
     groups:
