@@ -4,6 +4,9 @@ docs/
 # Local-only notes and agent instructions
 CLAUDE.md
 .claude/settings.local.json
+# Agent tooling installed per machine (AWS skills, AWS MCP server bound to a local CLI profile)
+.claude/skills/
+.mcp.json
 
 # Dependencies and build output
 node_modules/
