@@ -10,6 +10,7 @@ Mobile-first checkout demo, **Kiosko**: a product catalog where customers pay wi
 
 ## Contents
 
+- [Getting started](#getting-started)
 - [Architecture](#architecture)
 - [Payment flow](#payment-flow)
 - [Backend](#backend)
@@ -17,10 +18,32 @@ Mobile-first checkout demo, **Kiosko**: a product catalog where customers pay wi
 - [Frontend](#frontend)
 - [Security](#security)
 - [Testing and coverage](#testing-and-coverage)
-- [Getting started](#getting-started)
 - [CI/CD and conventions](#cicd-and-conventions)
 - [Trade-offs and known limitations](#trade-offs-and-known-limitations)
 - [AI usage](#ai-usage)
+
+## Getting started
+
+Requirements: Node 24 and npm 11 (pinned with `devEngines` and Volta) and Docker.
+
+```bash
+npm install                      # root tooling: Prettier, commitlint, husky hooks
+docker compose up -d             # PostgreSQL 18 on localhost:5433
+
+cd backend
+cp .env.example .env             # fill in the sandbox keys from the brief
+npm install
+npm run db:migrate               # apply migrations
+npm run build && npm run db:seed
+npm run start:dev                # http://localhost:3000/api/v1/products · Swagger at /api/docs
+
+cd ../frontend
+cp .env.example .env.local       # sandbox gateway URL and public key
+npm install
+npm run dev                      # http://localhost:5173 (proxies /api to :3000)
+```
+
+Useful scripts (in each app): `npm run test:cov`, `npm run lint`, `npm run typecheck`, `npm run build`. The frontend also has `npm run test:e2e` (`npx playwright install` the first time). To run the production images locally (migrator, then the API on port 3001): `docker compose --profile app up --build`.
 
 ## Architecture
 
@@ -302,29 +325,6 @@ The coverage threshold is enforced at 85/85/85/80 in both apps. CI publishes the
   - Runs the production bundle under the production CSP in five projects: iPhone SE (WebKit), Pixel 7 (Chromium), and desktop Chrome, Firefox and Safari.
   - A stateful fake backend covers an approved purchase with the stock update, a declined payment after a reload, and a sold-out product.
   - Run it with `cd frontend && npm run test:e2e`.
-
-## Getting started
-
-Requirements: Node 24 and npm 11 (pinned with `devEngines` and Volta) and Docker.
-
-```bash
-npm install                      # root tooling: Prettier, commitlint, husky hooks
-docker compose up -d             # PostgreSQL 18 on localhost:5433
-
-cd backend
-cp .env.example .env             # fill in the sandbox keys from the brief
-npm install
-npm run db:migrate               # apply migrations
-npm run build && npm run db:seed
-npm run start:dev                # http://localhost:3000/api/v1/products · Swagger at /api/docs
-
-cd ../frontend
-cp .env.example .env.local       # sandbox gateway URL and public key
-npm install
-npm run dev                      # http://localhost:5173 (proxies /api to :3000)
-```
-
-Useful scripts (in each app): `npm run test:cov`, `npm run lint`, `npm run typecheck`, `npm run build`. The frontend also has `npm run test:e2e` (`npx playwright install` the first time). To run the production images locally (migrator, then the API on port 3001): `docker compose --profile app up --build`.
 
 ## CI/CD and conventions
 
