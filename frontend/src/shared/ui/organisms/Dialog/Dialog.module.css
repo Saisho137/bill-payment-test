@@ -1,0 +1,131 @@
+.dialog {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+
+  &::backdrop {
+    background-color: var(--color-backdrop);
+    backdrop-filter: blur(2px);
+  }
+
+  &[open] {
+    animation: fade-in var(--duration-base) var(--ease-out);
+  }
+
+  /* Material backdrop: the catalog stays visible above the front layer */
+  &[data-variant='sheet'] {
+    block-size: auto;
+    max-block-size: 92dvh;
+    margin-block-start: auto;
+
+    &[open] {
+      animation: rise var(--duration-base) var(--ease-out);
+    }
+  }
+
+  @media (min-width: 40rem) {
+    max-inline-size: 36rem;
+    block-size: auto;
+    max-block-size: calc(100dvh - var(--space-7));
+    margin: auto;
+
+    &[data-variant='sheet'] {
+      margin-block-end: 0;
+    }
+  }
+}
+
+.panel {
+  display: grid;
+  outline: none;
+  grid-template-rows: auto 1fr;
+  block-size: 100%;
+  max-block-size: inherit;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-md);
+
+  [data-variant='sheet'] & {
+    border-start-start-radius: var(--radius-xl);
+    border-start-end-radius: var(--radius-xl);
+  }
+
+  @media (min-width: 40rem) {
+    border-radius: var(--radius-xl);
+
+    [data-variant='sheet'] & {
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+  }
+}
+
+.header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-4) var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+
+  [data-variant='sheet'] & {
+    padding-block-start: var(--space-4);
+  }
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+}
+
+.description {
+  margin-block-start: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--tap-target);
+  block-size: var(--tap-target);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text);
+
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--color-surface-sunken);
+    }
+  }
+}
+
+.body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4) var(--space-4) max(var(--space-5), env(safe-area-inset-bottom));
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    translate: 0 30%;
+    opacity: 0;
+  }
+}

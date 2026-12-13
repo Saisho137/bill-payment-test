@@ -1,0 +1,24 @@
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-sunken);
+  font-size: var(--font-size-sm);
+
+  & > svg {
+    flex: none;
+    margin-block-start: 0.125rem;
+  }
+
+  &[data-tone='error'] {
+    background-color: var(--color-error-bg);
+    color: var(--color-error);
+  }
+
+  &[data-tone='success'] {
+    background-color: var(--color-success-bg);
+    color: var(--color-success);
+  }
+}
