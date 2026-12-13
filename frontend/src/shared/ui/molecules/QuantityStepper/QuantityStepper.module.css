@@ -1,0 +1,52 @@
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-surface);
+}
+
+.step {
+  display: grid;
+  place-items: center;
+  inline-size: var(--tap-target);
+  block-size: var(--tap-target);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text);
+  touch-action: manipulation;
+  transition: background-color var(--duration-fast) var(--ease-out);
+
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background-color: color-mix(in oklab, var(--color-text) 8%, transparent);
+    }
+  }
+
+  &:disabled {
+    color: var(--color-text-muted);
+    opacity: 0.4;
+  }
+}
+
+.value {
+  min-inline-size: 2ch;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-bold);
+  text-align: center;
+}
