@@ -1,0 +1,32 @@
+.status {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  padding: var(--space-7) var(--space-4);
+  text-align: center;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+
+  [data-tone='error'] & {
+    background-color: var(--color-error-bg);
+    color: var(--color-error);
+  }
+}
+
+.title {
+  font-size: var(--font-size-lg);
+}
+
+.text {
+  color: var(--color-text-muted);
+}
