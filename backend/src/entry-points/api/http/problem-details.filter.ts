@@ -44,13 +44,21 @@ function problemFromHttpException(exception: HttpException): ProblemDetails {
   const messages =
     typeof body === 'object' && body !== null && 'message' in body ? body.message : body;
   const errors = Array.isArray(messages) ? messages.map(String) : undefined;
+  const retryAfterSeconds =
+    typeof body === 'object' &&
+    body !== null &&
+    'retryAfterSeconds' in body &&
+    typeof body.retryAfterSeconds === 'number'
+      ? body.retryAfterSeconds
+      : undefined;
   return {
     type: 'about:blank',
     title: titleForStatus(status),
     status,
     detail: errors ? 'The request is invalid' : String(messages),
     code: CODE_BY_STATUS[status] ?? `HTTP_${status}`,
-    ...(errors ? { errors } : {})
+    ...(errors ? { errors } : {}),
+    ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds })
   };
 }
 

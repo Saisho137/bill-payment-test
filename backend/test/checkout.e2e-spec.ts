@@ -175,6 +175,14 @@ describe('Checkout API (e2e)', () => {
         .expect(400);
     });
 
+    it('relays the public tokenization key', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/v1/payment-gateway/tokenization-key')
+        .expect(200);
+
+      expect(response.body).toEqual({ publicKey: expect.stringContaining('BEGIN PUBLIC KEY') });
+    });
+
     it('serves fresh acceptance tokens', async () => {
       const response = await request(app.getHttpServer())
         .get('/api/v1/payment-gateway/acceptance-tokens')
@@ -315,7 +323,7 @@ describe('Payment rate limits (e2e)', () => {
     expect(byEmail.headers['retry-after']).toBe('900');
 
     const bySession = await post(uuid(12)).expect(429);
-    expect(bySession.body).toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+    expect(bySession.body).toMatchObject({ code: 'TOO_MANY_REQUESTS', retryAfterSeconds: 600 });
     expect(bySession.headers['retry-after']).toBe('600');
 
     await app.close();
