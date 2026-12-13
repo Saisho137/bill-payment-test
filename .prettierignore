@@ -13,3 +13,5 @@ blob-report
 **/generated
 # Legal text, kept verbatim
 LICENSE.md
+# Third-party agent skills (AWS Agent Toolkit), kept as published
+.claude/skills
