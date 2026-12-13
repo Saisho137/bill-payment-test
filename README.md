@@ -35,6 +35,31 @@ npm run test:cov       # unit + e2e (HTTP) tests with coverage
 
 NestJS 11 (CommonJS) with Prisma 7. Hexagonal layout: `src/contexts/<context>/{domain,application,infrastructure}` (framework-free domain and use cases returning `Result`s), `src/entry-points/api` (controllers, RFC 9457 errors) and `src/shared`. ESLint enforces that dependencies only point inwards.
 
+API (`/api/v1`, full contract in Swagger at `/api/docs`):
+
+| Method     | Path                                                 | Purpose                                                                        |
+| ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| GET        | `/products`, `/products/:id`, `/products/:id/stock`  | Catalog and units available                                                    |
+| POST       | `/sessions`                                          | Anonymous session cookie (rate limiting)                                       |
+| GET        | `/checkout/quote?productId&quantity`                 | Summary: product amount + base fee + delivery fee                              |
+| GET        | `/payment-gateway/acceptance-tokens`                 | Consent documents to accept before paying                                      |
+| POST / GET | `/customers`, `/customers/:id`                       | Find-or-create by email; personal data masked                                  |
+| POST       | `/transactions` (header `Idempotency-Key`)           | Pay: PENDING transaction, stock reserved, card token charged                   |
+| GET        | `/transactions/:id`, `/transactions?idempotencyKey=` | Status (refreshed from the gateway while PENDING) and recovery after a refresh |
+| GET        | `/deliveries/:id`                                    | Delivery status: PENDING → ASSIGNED (paid) or CANCELLED                        |
+
+Payment flow and resilience:
+
+- **Stock reservation**: creating the transaction reserves the units with a conditional `UPDATE` (two buyers can never take the last unit); the approval moves them out of stock, any other outcome releases them. Delivery and status history change in the same database transaction.
+- **Idempotency** (`Idempotency-Key`, UUID v4 per checkout attempt): the key is claimed synchronously in an in-memory cache (concurrent duplicates get 409), replays return the same transaction without charging again (`Idempotent-Replayed: true`), a different payload with the same key gets 422, and a unique column in PostgreSQL keeps the guarantee across restarts.
+- **Double-charge protection at the gateway**: our transaction id is the gateway reference, which the gateway refuses to reuse; a retried charge that hits a duplicate adopts the existing one.
+- **Outbound calls**: per-attempt timeouts, retries with exponential backoff and full jitter within a time budget (below CloudFront's origin timeout) and a circuit breaker that fails fast while the gateway is down.
+- **Asynchronous result**: clients poll `GET /transactions/:id` (lazy sync); an in-process reconciler (every 15 s, exponential backoff with jitter per transaction) finishes payments nobody polls, recovers charges whose response was lost (lookup by reference) and expires them after one hour.
+- **Card testing guard**: few payment attempts per session and per customer email (keyed by an HMAC of the email).
+- Card data never reaches the backend (tokenized in the browser). Consent tokens are single-use and fetched per checkout.
+
+Sandbox test cards: `4242 4242 4242 4242` → approved, `4111 1111 1111 1111` → declined (any future expiry date, any 3-digit CVC). The sandbox refuses to tokenize any other number.
+
 Cross-cutting safeguards:
 
 - **Sensitive data sanitizer** (`src/shared/security/sensitive-data.ts`): every log entry and error detail goes through it. It redacts PII and secrets by key, scrubs free text (emails, card numbers, bearer tokens, gateway keys, connection strings) and drops stack traces outside local development.
