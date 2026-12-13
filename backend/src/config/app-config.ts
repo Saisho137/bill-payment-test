@@ -4,6 +4,13 @@ import { z } from 'zod';
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 
+const GATEWAY_KEYS = [
+  'PAYMENT_GATEWAY_BASE_URL',
+  'PAYMENT_GATEWAY_PUBLIC_KEY',
+  'PAYMENT_GATEWAY_PRIVATE_KEY',
+  'PAYMENT_GATEWAY_INTEGRITY_SECRET'
+] as const;
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -20,9 +27,30 @@ const envSchema = z
     RATE_LIMIT_IP_PER_MINUTE: z.coerce.number().int().positive().default(300),
     RATE_LIMIT_SESSION_PER_MINUTE: z.coerce.number().int().positive().default(60),
     RATE_LIMIT_SESSION_ISSUE_PER_10_MINUTES: z.coerce.number().int().positive().default(10),
-    RATE_LIMIT_MAX_TRACKED_CLIENTS: z.coerce.number().int().positive().default(50_000)
+    RATE_LIMIT_MAX_TRACKED_CLIENTS: z.coerce.number().int().positive().default(50_000),
+    RATE_LIMIT_PAYMENT_PER_10_MINUTES: z.coerce.number().int().positive().default(5),
+    RATE_LIMIT_PAYMENT_PER_EMAIL_15_MINUTES: z.coerce.number().int().positive().default(5),
+    PAYMENT_GATEWAY_BASE_URL: z.url().optional(),
+    PAYMENT_GATEWAY_PUBLIC_KEY: z.string().min(1).optional(),
+    PAYMENT_GATEWAY_PRIVATE_KEY: z.string().min(1).optional(),
+    PAYMENT_GATEWAY_INTEGRITY_SECRET: z.string().min(1).optional(),
+    BASE_FEE_IN_CENTS: z.coerce.number().int().min(0).default(350_000),
+    DELIVERY_FEE_IN_CENTS: z.coerce.number().int().min(0).default(900_000),
+    RECONCILER_ENABLED: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((value) => (value === undefined ? undefined : value === 'true')),
+    RECONCILER_INTERVAL_MS: z.coerce.number().int().min(1000).default(15_000)
   })
   .superRefine((env, context) => {
+    // Tests replace the gateway with a fake; every other environment talks to a real one
+    if (env.NODE_ENV !== 'test') {
+      for (const key of GATEWAY_KEYS) {
+        if (env[key] === undefined) {
+          context.addIssue({ code: 'custom', message: 'is required', path: [key] });
+        }
+      }
+    }
     if (env.NODE_ENV !== 'production') {
       return;
     }
@@ -55,7 +83,19 @@ export interface AppConfig {
     readonly sessionIssuePer10Minutes: number;
     /** Upper bound of counters kept in memory (oldest are evicted first) */
     readonly maxTrackedClients: number;
+    /** Payment attempts per anonymous session */
+    readonly paymentPer10Minutes: number;
+    /** Payment attempts per customer email, whatever the session or IP (card testing) */
+    readonly paymentPerEmailPer15Minutes: number;
   };
+  readonly paymentGateway: {
+    readonly baseUrl: string;
+    readonly publicKey: string;
+    readonly privateKey: string;
+    readonly integritySecret: string;
+  };
+  readonly fees: { readonly baseFeeInCents: number; readonly deliveryFeeInCents: number };
+  readonly reconciler: { readonly enabled: boolean; readonly intervalMs: number };
 }
 
 export const APP_CONFIG = Symbol('AppConfig');
@@ -92,7 +132,23 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       ipPerMinute: value.RATE_LIMIT_IP_PER_MINUTE,
       sessionPerMinute: value.RATE_LIMIT_SESSION_PER_MINUTE,
       sessionIssuePer10Minutes: value.RATE_LIMIT_SESSION_ISSUE_PER_10_MINUTES,
-      maxTrackedClients: value.RATE_LIMIT_MAX_TRACKED_CLIENTS
+      maxTrackedClients: value.RATE_LIMIT_MAX_TRACKED_CLIENTS,
+      paymentPer10Minutes: value.RATE_LIMIT_PAYMENT_PER_10_MINUTES,
+      paymentPerEmailPer15Minutes: value.RATE_LIMIT_PAYMENT_PER_EMAIL_15_MINUTES
+    },
+    paymentGateway: {
+      baseUrl: (value.PAYMENT_GATEWAY_BASE_URL ?? 'http://payment-gateway.test').replace(/\/$/, ''),
+      publicKey: value.PAYMENT_GATEWAY_PUBLIC_KEY ?? 'test-public-key',
+      privateKey: value.PAYMENT_GATEWAY_PRIVATE_KEY ?? 'test-private-key',
+      integritySecret: value.PAYMENT_GATEWAY_INTEGRITY_SECRET ?? 'test-integrity-secret'
+    },
+    fees: {
+      baseFeeInCents: value.BASE_FEE_IN_CENTS,
+      deliveryFeeInCents: value.DELIVERY_FEE_IN_CENTS
+    },
+    reconciler: {
+      enabled: value.RECONCILER_ENABLED ?? value.NODE_ENV !== 'test',
+      intervalMs: value.RECONCILER_INTERVAL_MS
     }
   };
 }
