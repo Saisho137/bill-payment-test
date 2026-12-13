@@ -98,8 +98,10 @@ export default defineConfig(
     }
   },
   {
-    files: ['**/*.spec.{ts,tsx}', 'test/**/*.ts'],
+    files: ['**/*.spec.{ts,tsx}', 'test/**/*.{ts,tsx}'],
     rules: {
+      // Integration tests compose the whole app (store, router) like the composition root does
+      'import-x/no-restricted-paths': 'off',
       '@typescript-eslint/unbound-method': 'off',
       'react-refresh/only-export-components': 'off'
     }
