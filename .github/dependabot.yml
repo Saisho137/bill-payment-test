@@ -37,6 +37,9 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
+      # Majors less than 6 months old are adopted on purpose, not by a bot (Nest 12: 2026-08-27)
+      - dependency-name: '@nestjs/*'
+        update-types: [version-update:semver-major]
       # typescript-eslint supports typescript <6.1 (TypeScript 7 is the native port)
       - dependency-name: typescript
         update-types: [version-update:semver-major]
@@ -63,6 +66,11 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
+      # Majors less than 6 months old are adopted on purpose (React Router 8, jest-dom 7/8)
+      - dependency-name: react-router
+        update-types: [version-update:semver-major]
+      - dependency-name: '@testing-library/jest-dom'
+        update-types: [version-update:semver-major]
       # typescript-eslint supports typescript <6.1 (TypeScript 7 is the native port)
       - dependency-name: typescript
         update-types: [version-update:semver-major]
