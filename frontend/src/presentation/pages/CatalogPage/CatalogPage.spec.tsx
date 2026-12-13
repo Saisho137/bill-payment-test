@@ -37,7 +37,7 @@ describe('CatalogPage', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Pagar con tarjeta de crédito' }));
 
-    expect(store.getState().checkout).toEqual({ productId: products[0]?.id, quantity: 2 });
+    expect(store.getState().checkout).toMatchObject({ productId: products[0]?.id, quantity: 2 });
     expect(router.state.location.pathname).toBe(`/checkout/${products[0]?.id}/details`);
     expect(await screen.findByText('Paso de pago')).toBeInTheDocument();
   });

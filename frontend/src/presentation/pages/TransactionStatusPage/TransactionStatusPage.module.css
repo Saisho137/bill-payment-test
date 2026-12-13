@@ -1,0 +1,24 @@
+.page {
+  padding-block: var(--space-3);
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  min-block-size: 40dvh;
+}
+
+.countdown {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.stay {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-link);
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

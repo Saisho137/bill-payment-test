@@ -1,0 +1,20 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 2.75rem;
+  block-size: 1.75rem;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-brand-chip);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+}
+
+.visa {
+  fill: #1a1f71;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
