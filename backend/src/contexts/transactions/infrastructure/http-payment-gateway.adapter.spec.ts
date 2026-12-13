@@ -10,7 +10,7 @@ import {
   PaymentRejectedError
 } from '../domain/transaction.errors';
 
-import { HttpPaymentGatewayAdapter } from './http-payment-gateway.adapter';
+import { CHARGE_SEND_OPTIONS, HttpPaymentGatewayAdapter } from './http-payment-gateway.adapter';
 import { integritySignature } from './integrity-signature';
 
 const CONFIG = {
@@ -173,6 +173,27 @@ describe('HttpPaymentGatewayAdapter', () => {
     expect(JSON.parse(requestOf(fetchMock).init.body).shipping_address).not.toHaveProperty(
       'postal_code'
     );
+  });
+
+  it('charges in a single attempt with a longer timeout, even under a retrying policy', async () => {
+    const fetchMock = jest.fn<typeof fetch>().mockResolvedValue(json({}, 503));
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+    const adapter = new HttpPaymentGatewayAdapter(
+      CONFIG,
+      new ResilientHttpClient(
+        { maxAttempts: 3, baseDelayMs: 1, maxDelayMs: 1, timeoutMs: 1_000, budgetMs: 60_000 },
+        { fetch: fetchMock, sleep: () => Promise.resolve() }
+      ),
+      new CircuitBreaker({ failureThreshold: 5, openMs: 60_000 })
+    );
+
+    const error = (await adapter.charge(charge))._unsafeUnwrapErr();
+
+    // A retry would reuse the single-use acceptance token: the reconciler recovers instead
+    expect(error).toBeInstanceOf(PaymentGatewayUnavailableError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(timeout).toHaveBeenCalledWith(CHARGE_SEND_OPTIONS.timeoutMs);
+    timeout.mockRestore();
   });
 
   it('detects a duplicated reference (a retried charge)', async () => {

@@ -5,7 +5,8 @@ import type {
   HttpFailure,
   HttpRequest,
   HttpResponse,
-  ResilientHttpClient
+  ResilientHttpClient,
+  SendOptions
 } from '../../../shared/infrastructure/http/resilient-http-client';
 import type { CircuitBreaker } from '../../../shared/infrastructure/resilience/circuit-breaker';
 import type {
@@ -23,6 +24,9 @@ import {
 } from '../domain/transaction.errors';
 
 import { integritySignature } from './integrity-signature';
+
+/** The sandbox sometimes takes more than 4 s to charge; still far below CloudFront's 30 s */
+export const CHARGE_SEND_OPTIONS = { retry: false, timeoutMs: 10_000 } satisfies SendOptions;
 
 /** The checkout renders these links: only https URLs from the gateway are accepted */
 const HTTPS_URL = z.url({ protocol: /^https$/ });
@@ -161,13 +165,19 @@ export class HttpPaymentGatewayAdapter implements PaymentGateway {
         ...(request.shipping.postalCode ? { postal_code: request.shipping.postalCode } : {})
       }
     };
-    // Retrying the POST is safe: a duplicated reference is rejected by the gateway (handled below)
-    return this.send({
-      method: 'POST',
-      url: `${this.config.baseUrl}/transactions`,
-      headers: this.privateAuth(),
-      body
-    })
+    // One attempt only: the acceptance token is single-use, so a retry of a request the gateway
+    // already processed is rejected for the token (not as a duplicate reference) and would hide a
+    // real charge. A timeout or 5xx leaves the transaction PENDING; the reconciler then finds the
+    // charge by reference or resubmits it
+    return this.send(
+      {
+        method: 'POST',
+        url: `${this.config.baseUrl}/transactions`,
+        headers: this.privateAuth(),
+        body
+      },
+      CHARGE_SEND_OPTIONS
+    )
       .mapErr((failure): ChargeError => this.toChargeError(failure, request.reference))
       .andThen((response) => this.parseTransaction(response.body));
   }
@@ -202,9 +212,12 @@ export class HttpPaymentGatewayAdapter implements PaymentGateway {
   }
 
   /** Every call goes through the circuit breaker; only outages count as failures */
-  private send(request: HttpRequest): ResultAsync<HttpResponse, HttpFailure | 'circuit-open'> {
+  private send(
+    request: HttpRequest,
+    options?: SendOptions
+  ): ResultAsync<HttpResponse, HttpFailure | 'circuit-open'> {
     return this.breaker.execute<HttpResponse, HttpFailure | 'circuit-open'>(
-      () => this.http.send(request),
+      () => this.http.send(request, options),
       (failure) => failure !== 'circuit-open' && !isClientError(failure),
       () => 'circuit-open'
     );
