@@ -200,10 +200,15 @@ describe('recoverPayment', () => {
   });
 
   it('continues with the transaction registered under the key', async () => {
-    mockApi({ 'GET /transactions': () => json(aTransaction({ id: 'tx-9' })) });
+    const fetchMock = mockApi({ 'GET /transactions': () => json(aTransaction({ id: 'tx-9' })) });
     const store = storeWith({ idempotencyKey: 'k-1', submission: 'submitting' });
 
     await store.dispatch(recoverPayment());
+
+    // The key travels in a header, never in the URL
+    const request = fetchMock.mock.calls[0]?.[0] as Request;
+    expect(request.headers.get('Idempotency-Key')).toBe('k-1');
+    expect(new URL(request.url).search).toBe('');
 
     expect(store.getState().checkout).toMatchObject({
       transactionId: 'tx-9',

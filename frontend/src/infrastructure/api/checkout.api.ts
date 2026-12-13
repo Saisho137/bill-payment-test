@@ -61,7 +61,11 @@ export const checkoutApi = baseApi.injectEndpoints({
       query: (id) => `/transactions/${id}`
     }),
     findTransactionByKey: build.query<Transaction, string>({
-      query: (idempotencyKey) => ({ url: '/transactions', params: { idempotencyKey } })
+      // Header, not query string: the key would otherwise land in access logs
+      query: (idempotencyKey) => ({
+        url: '/transactions',
+        headers: { 'Idempotency-Key': idempotencyKey }
+      })
     })
   })
 });
