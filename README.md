@@ -21,6 +21,7 @@ Mobile-first checkout demo, **Kiosko**: a product catalog where customers pay wi
 - [CI/CD and conventions](#cicd-and-conventions)
 - [Trade-offs and known limitations](#trade-offs-and-known-limitations)
 - [AI usage](#ai-usage)
+- [License](#license)
 
 ## Getting started
 
@@ -355,3 +356,7 @@ This project was built with [Claude Code](https://claude.com/claude-code) runnin
 - **Planning:** the brief, the brand manuals and the gateway documentation were turned into a phased plan ([`.claude/plans/implementation-plan.md`](.claude/plans/implementation-plan.md)), with decisions and their reasons. Every phase is one branch and one reviewed pull request.
 - **Implementation:** code, tests, infrastructure and documentation were written in the session and checked against the real gateway sandbox, real browsers (screenshots at iPhone SE size) and a local PostgreSQL before each pull request.
 - **Human in the loop:** the author set the requirements and constraints (dependency age policy, rate-limit design, security rules, infrastructure budget), reviewed and merged each pull request, and corrected the course where needed. Deviations from the plan are recorded in its "Ajustes durante la implementación" section.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): anyone may use, study, modify and share this code for noncommercial purposes (personal study, research, education, hobby projects, nonprofit and public organizations). Commercial use requires the author's written permission. An additional permission lets the organization that requested this technical test clone, run, deploy and review it, solely to evaluate the author's application.

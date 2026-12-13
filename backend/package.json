@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Checkout API: catalog, stock, customers, transactions and deliveries",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "prisma:generate": "prisma generate",
     "build": "npm run prisma:generate && tsc -p tsconfig.build.json",
