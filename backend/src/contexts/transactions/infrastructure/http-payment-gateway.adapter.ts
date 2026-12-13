@@ -108,6 +108,21 @@ export class HttpPaymentGatewayAdapter implements PaymentGateway {
     });
   }
 
+  getTokenizationKey(): ResultAsync<string, PaymentGatewayUnavailableError> {
+    return this.call({
+      method: 'GET',
+      url: `${this.config.baseUrl}/tokens/keys/tokenization`,
+      headers: { Authorization: `Bearer ${this.config.publicKey}` }
+    }).andThen((response) => {
+      const parsed = z
+        .object({ data: z.object({ publicKey: z.string().min(1) }) })
+        .safeParse(response.body);
+      return parsed.success
+        ? okAsync(parsed.data.data.publicKey)
+        : errAsync(new PaymentGatewayUnavailableError('unexpected tokenization key response'));
+    });
+  }
+
   charge(request: ChargeRequest): ResultAsync<GatewayTransaction, ChargeError> {
     const body = {
       amount_in_cents: request.amountInCents,

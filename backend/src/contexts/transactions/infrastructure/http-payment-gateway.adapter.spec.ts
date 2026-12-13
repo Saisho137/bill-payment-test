@@ -100,6 +100,19 @@ describe('HttpPaymentGatewayAdapter', () => {
     );
   });
 
+  it('reads the tokenization key with the public key', async () => {
+    const { adapter, fetchMock } = setup(json({ data: { publicKey: 'PEM' } }), json({ data: {} }));
+
+    expect((await adapter.getTokenizationKey())._unsafeUnwrap()).toBe('PEM');
+    expect(requestOf(fetchMock).url).toBe('https://gateway.test/v1/tokens/keys/tokenization');
+    expect(requestOf(fetchMock).init.headers).toMatchObject({
+      Authorization: 'Bearer pub_test_key'
+    });
+    expect((await adapter.getTokenizationKey())._unsafeUnwrapErr()).toBeInstanceOf(
+      PaymentGatewayUnavailableError
+    );
+  });
+
   it('charges with the private key, the integrity signature and customer/shipping data', async () => {
     const { adapter, fetchMock } = setup(json({ data: remoteTransaction }, 201));
 
