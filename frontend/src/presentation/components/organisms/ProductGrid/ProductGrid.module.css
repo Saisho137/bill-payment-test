@@ -1,0 +1,73 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+  /* Four shared row tracks per card (media, header, content, footer) via subgrid */
+  gap: var(--space-5) var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 4;
+}
+
+.skeleton {
+  --skeleton-tone: color-mix(in oklab, var(--color-surface) 88%, var(--color-text));
+}
+
+.placeholder {
+  display: grid;
+  gap: var(--space-3);
+  grid-row: span 4;
+  padding: var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background-color: var(--color-surface);
+}
+
+.block,
+.line,
+.button {
+  display: block;
+  background-color: var(--skeleton-tone);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.block {
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-lg);
+}
+
+.line {
+  block-size: 1rem;
+  border-radius: var(--radius-pill);
+
+  &[data-short] {
+    inline-size: 60%;
+  }
+}
+
+.button {
+  block-size: 3.25rem;
+  border-radius: var(--radius-pill);
+}
+
+@keyframes shimmer {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (forced-colors: active) {
+  .skeleton {
+    --skeleton-tone: GrayText;
+  }
+
+  .block,
+  .line,
+  .button {
+    forced-color-adjust: none;
+  }
+}
