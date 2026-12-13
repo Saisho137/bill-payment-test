@@ -26,6 +26,8 @@ const config = {
     '\\.css$': '<rootDir>/test/style.stub.cjs',
     '^@/(.*)$': '<rootDir>/src/$1'
   },
+  // jose ships ESM only: let SWC compile it to CommonJS like the rest of the code
+  transformIgnorePatterns: ['/node_modules/(?!jose/)'],
   testMatch: ['<rootDir>/src/**/*.spec.{ts,tsx}'],
   clearMocks: true,
   restoreMocks: true,
