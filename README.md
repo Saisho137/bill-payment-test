@@ -4,8 +4,8 @@
 
 Mobile-first checkout demo, **Kiosko**: a product catalog where customers pay with a credit card through a third-party payment gateway sandbox. A NestJS API handles stock, customers, transactions and deliveries.
 
-- **Live demo:** _added when the infrastructure phase is deployed_
-- **API docs (Swagger):** `/api/docs` on the same host (locally: <http://localhost:3000/api/docs>)
+- **Live demo:** <https://dwpvbhw71dsiy.cloudfront.net>. The servers are switched on for each review; while they are off the page loads and says so ([power switch](#power-switch)).
+- **API docs (Swagger):** <https://dwpvbhw71dsiy.cloudfront.net/api/docs> (locally: <http://localhost:3000/api/docs>)
 - **Test cards (sandbox):** `4242 4242 4242 4242` is approved and `4111 1111 1111 1111` is declined. Use any future expiry date and any 3-digit CVC; the sandbox refuses to tokenize any other number.
 
 ## Contents
@@ -19,6 +19,7 @@ Mobile-first checkout demo, **Kiosko**: a product catalog where customers pay wi
 - [Security](#security)
 - [Testing and coverage](#testing-and-coverage)
 - [CI/CD and conventions](#cicd-and-conventions)
+- [Deployment](#deployment)
 - [Trade-offs and known limitations](#trade-offs-and-known-limitations)
 - [AI usage](#ai-usage)
 - [License](#license)
@@ -296,20 +297,21 @@ UI:
 
 How the OWASP Top 10 and common web-security findings are addressed:
 
-| Area                    | Controls                                                                                                                                                                                                                                                                                      |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Card data (PCI scope)   | Browser-side tokenization (JWE). The API only sees the gateway token, brand and last four. The integrity signature and the private key exist only in the backend. The E2E suite asserts that no request to our API contains the card number.                                                  |
-| Broken access control   | No user accounts by design. Transactions and deliveries are reachable only through unguessable UUIDs. `POST /customers` answers the same way whether or not an email exists, and customers cannot be read by id.                                                                              |
-| Origin protection       | The first middleware requires the `X-Origin-Verify` secret that only CloudFront sends, compared in constant time. Docs, unknown routes and health checks are all behind it. The instance's security group only admits CloudFront's origin-facing ranges.                                      |
-| Injection and input     | Prisma and tagged-template SQL only. DTO whitelist with `forbidNonWhitelisted` and maximum lengths. 10 kB body limit. UUID pipes. Express 5's simple query parser (no nested objects or prototype pollution). Gateway answers are parsed with zod, and consent links must be `https` URLs.    |
-| Security headers (API)  | Helmet: CSP `default-src 'none'` (relaxed only for Swagger UI), HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP, no `X-Powered-By`, and `Cache-Control: no-store` on every response.                                                                      |
-| Security headers (SPA)  | One CSP (`frontend/security-headers.json`: `script-src 'self'`, no inline code, `connect-src` limited to the API and the gateway, `frame-ancestors 'none'`) plus `Permissions-Policy`. CloudFront serves it, and the E2E suite runs under it and fails on any violation.                      |
-| Sessions and abuse      | An HMAC-signed anonymous session cookie (`__Host-` prefix, `HttpOnly`, `Secure`, `SameSite=Strict`). Layered in-memory rate limits per IP, per session, on session creation, on payments and per email, with bounded counter storage.                                                         |
-| Denial of service       | Server timeouts (request 30 s, headers 15 s), a bounded database pool with statement timeouts, outbound time budgets and a circuit breaker.                                                                                                                                                   |
-| Sensitive data exposure | One sanitizer for logs and error details redacts PII, secrets, card numbers and connection strings. RFC 9457 errors never include stack traces or internals. The idempotency key travels in a header, never in URLs.                                                                          |
-| Configuration           | Environment validated with zod at startup. Production requires both secrets and rejects CORS origins and non-https gateway URLs.                                                                                                                                                              |
-| Supply chain            | Exact versions, lockfiles with `npm ci`, `min-release-age=2` days, install scripts allow-listed (`strict-allow-scripts`), `npm audit --omit=dev` in CI. Actions and the Docker base image are pinned by SHA/digest. Dependabot runs with a cooldown, and secret scanning has push protection. |
-| Containers              | Non-root user, no package manager in the API image, read-only root filesystem, all capabilities dropped, `no-new-privileges`, and secrets from SSM Parameter Store at deploy time.                                                                                                            |
+| Area                    | Controls                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Card data (PCI scope)   | Browser-side tokenization (JWE). The API only sees the gateway token, brand and last four. The integrity signature and the private key exist only in the backend. The E2E suite asserts that no request to our API contains the card number.                                                                                                                                                                                         |
+| Broken access control   | No user accounts by design. Transactions and deliveries are reachable only through unguessable UUIDs. `POST /customers` answers the same way whether or not an email exists, and customers cannot be read by id.                                                                                                                                                                                                                     |
+| Origin protection       | The first middleware requires the `X-Origin-Verify` secret that only CloudFront sends, compared in constant time. Docs, unknown routes and health checks are all behind it. The instance's security group only admits CloudFront's origin-facing ranges.                                                                                                                                                                             |
+| Injection and input     | Prisma and tagged-template SQL only. DTO whitelist with `forbidNonWhitelisted` and maximum lengths. 10 kB body limit. UUID pipes. Express 5's simple query parser (no nested objects or prototype pollution). Gateway answers are parsed with zod, and consent links must be `https` URLs.                                                                                                                                           |
+| Security headers (API)  | Helmet: CSP `default-src 'none'` (relaxed only for Swagger UI), HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP, no `X-Powered-By`, and `Cache-Control: no-store` on every response.                                                                                                                                                                                                             |
+| Security headers (SPA)  | One CSP (`frontend/security-headers.json`: `script-src 'self'`, no inline code, `connect-src` limited to the API and the gateway, `frame-ancestors 'none'`) plus `Permissions-Policy`. CloudFront serves it, and the E2E suite runs under it and fails on any violation.                                                                                                                                                             |
+| Sessions and abuse      | An HMAC-signed anonymous session cookie (`__Host-` prefix, `HttpOnly`, `Secure`, `SameSite=Strict`). Layered in-memory rate limits per IP, per session, on session creation, on payments and per email, with bounded counter storage.                                                                                                                                                                                                |
+| Denial of service       | Server timeouts (request 30 s, headers 15 s), a bounded database pool with statement timeouts, outbound time budgets and a circuit breaker.                                                                                                                                                                                                                                                                                          |
+| Sensitive data exposure | One sanitizer for logs and error details redacts PII, secrets, card numbers and connection strings. RFC 9457 errors never include stack traces or internals. The idempotency key travels in a header, never in URLs.                                                                                                                                                                                                                 |
+| Configuration           | Environment validated with zod at startup. Production requires both secrets and rejects CORS origins and non-https gateway URLs.                                                                                                                                                                                                                                                                                                     |
+| Supply chain            | Exact versions, lockfiles with `npm ci`, `min-release-age=2` days, install scripts allow-listed (`strict-allow-scripts`), `npm audit --omit=dev` in CI. Actions and the Docker base image are pinned by SHA/digest. Dependabot runs with a cooldown, and secret scanning has push protection.                                                                                                                                        |
+| Infrastructure          | Instance reachable only from CloudFront's origin-facing prefix list, egress limited to 443 and the database. No SSH (Session Manager), IMDSv2 with hop limit 1 (containers cannot reach the instance role). Encrypted EBS and RDS, RDS private with `rds.force_ssl` and certificate verification (`verify-full`). Private S3 bucket behind OAC with a TLS-only policy. GitHub Actions use OIDC roles scoped to one environment each. |
+| Containers              | Non-root user, no package manager in the API image, read-only root filesystem, all capabilities dropped, `no-new-privileges`, and secrets from SSM Parameter Store at deploy time.                                                                                                                                                                                                                                                   |
 
 ## Testing and coverage
 
@@ -334,9 +336,67 @@ The coverage threshold is enforced at 85/85/85/80 in both apps. CI publishes the
   - Per app: `npm audit`, lint, typecheck, tests with coverage and build.
   - Both Docker images are built.
   - The five-browser E2E smoke suite runs.
+  - Terraform `fmt -check` and `validate`.
+- **CD** (`.github/workflows/cd.yml`, on every push to `main`): builds both images and pushes them to GHCR, records their digests in SSM, runs the deploy on the instance through an SSM document and smoke-tests `/api/health/ready` through CloudFront, then uploads the SPA to S3 and invalidates CloudFront. See [Deployment](#deployment).
 - **Branch protection on `main`:** pull requests only, required checks, linear history. Each feature or phase is one branch and one PR.
 - **Hooks:** `pre-commit` runs only the brand guard, `commit-msg` runs commitlint, and `pre-push` runs `npm run prepush` (Prettier, brand guard, then per app lint with autofix, typecheck, tests with coverage and build). CI therefore does not re-check formatting.
 - **Dependabot:** weekly updates with a 2-day cooldown, grouped per ecosystem. Majors younger than six months are adopted deliberately, not by the bot.
+
+## Deployment
+
+Terraform (`infra/`) describes two layers. The **fixed layer** costs nothing at rest and is never destroyed by the power switch: S3, CloudFront, the GitHub OIDC roles, SSM parameters and log groups. The **compute layer** (EC2, RDS and their security groups) is billed by the hour and exists only while `compute_enabled = true`.
+
+```mermaid
+flowchart LR
+  subgraph fixed["Fixed layer (always on, ~USD 0)"]
+    cf["CloudFront"]
+    s3[("S3")]
+    ssm["SSM Parameter Store<br/>secrets, image digests"]
+    oidc["IAM OIDC roles"]
+  end
+  subgraph compute["Compute layer (compute_enabled)"]
+    ec2["EC2 + Docker"]
+    rds[("RDS PostgreSQL")]
+  end
+  cf -- "/api/* (on)" --> ec2
+  cf -. "/api/* (off)" .-> fn["CloudFront Function<br/>503 DEMO_OFFLINE"]
+  ec2 --> rds
+  ec2 -- "reads at boot and deploy" --> ssm
+```
+
+### How a deploy works
+
+1. The CD pushes `api` and `migrator` to GHCR and writes both references **by digest** to SSM.
+2. It runs the `kiosko-checkout-deploy` SSM document, which only executes `/opt/kiosko/deploy.sh` on the instance. The CD role cannot run arbitrary commands.
+3. `deploy.sh` reads the secrets from SSM on the host and writes env files to a private tmpfs that is deleted on exit. It runs the migrator (migrations and idempotent seed) to completion, then replaces the API container. If the new container fails `/api/health/ready`, it starts the previous image again. Both containers run read-only, without capabilities, with `no-new-privileges`, and with PID and memory limits. Logs go to CloudWatch (7 days).
+4. The SPA is uploaded with immutable caching for hashed assets and `no-cache` for `index.html`.
+
+On power-on, the instance's first boot runs the same script with the last recorded digests, so no CD run is needed.
+
+### Power switch
+
+The demo only costs money while the compute layer is on, about USD 0.9 per day of AWS credits (t3.micro, db.t4g.micro, public IPv4, storage). Data does not survive a power-off: there are no snapshots, and the seed restores the catalog on the next start.
+
+- **GitHub button:** Actions → **Infra power** → _Run workflow_ → `on` or `off`. The `infra` environment requires the owner's approval, and the job uses its own OIDC role, limited to what the switch creates and destroys. Turning it on takes about 10–15 minutes (RDS creation, then the instance boots and deploys).
+- **Locally:** `npm run infra:up`, `npm run infra:down` and `npm run infra:status`.
+
+The CloudFront URL never changes. While the layer is off, a CloudFront Function answers `/api/*` with a `503` problem+json (`DEMO_OFFLINE`), and the catalog shows "La demo está apagada".
+
+### From scratch
+
+Requirements: Terraform ≥ 1.10, the AWS CLI with a profile (`kiosko-checkout` by default) and the GitHub CLI.
+
+```bash
+terraform -chdir=infra/bootstrap init && terraform -chdir=infra/bootstrap apply   # state bucket (local state)
+cp infra/backend.hcl.example infra/backend.hcl             # bucket name from the bootstrap output
+cp infra/terraform.tfvars.example infra/terraform.tfvars   # gateway origin for the CSP
+npm run infra:secrets        # gateway keys from backend/.env -> SSM (never in the Terraform state)
+npm run infra:init
+npm run infra:down           # fixed layer only (or infra:up for everything)
+sh scripts/infra/github-environments.sh   # GitHub environments, variables and secrets
+```
+
+Then push to `main` (or run the CD workflow) to publish the images and the SPA. The GHCR packages must be public so the instance can pull them without credentials.
 
 ## Trade-offs and known limitations
 
@@ -344,6 +404,8 @@ Deliberate choices to keep the demo small and inside the AWS free credits:
 
 - **No TLS between CloudFront and the API instance.** Browsers use HTTPS to CloudFront, but CloudFront reaches EC2 over plain HTTP. TLS on that leg needs a certificate for a domain we own (none can be issued for the instance's `amazonaws.com` hostname), plus a load balancer or a certificate on the instance. Mitigations: card numbers never reach the backend, the instance only accepts CloudFront's origin-facing ranges, and every request must carry the `X-Origin-Verify` secret. A real deployment would add a custom domain with an ACM certificate.
 - **In-memory state instead of Redis.** The idempotency cache, the cached gateway key and the rate-limit counters live in the API process. With a single instance the behaviour is consistent, and the database's unique key keeps idempotency safe across restarts. Scaling out would only swap the cache and rate-limit adapters for Redis/ElastiCache, which would exceed the budget here.
+- **Default CloudFront certificate.** Without a custom domain, the `*.cloudfront.net` certificate's security policy allows TLS 1.0 as a minimum (modern browsers negotiate TLS 1.3). HSTS is sent without `preload`, since the domain is not ours to submit. A custom domain with an ACM certificate would allow `TLSv1.2_2021`.
+- **Single instance, single AZ, no backups.** One EC2 instance and one RDS instance in the same AZ, with no automated backups, keep the cost down and the power switch fast. A deploy has a few seconds of downtime while the API container is replaced.
 - **No WAF.** Rate limiting is done in the application. A WAF rate-based rule at the edge would survive deploys and scale-out, at extra cost.
 - **Card token in `sessionStorage`.** It keeps a refresh on the summary step from asking for the card again. The token is single-use, expires in 15 minutes and is cleared when the checkout ends. Keeping it only in memory would force re-entering the card after every reload.
 - **Browser autofill stays on** for personal and card fields (`autocomplete` tokens). Disabling it hurts accessibility and conversion, and browsers ignore `autocomplete="off"` on card fields anyway.
