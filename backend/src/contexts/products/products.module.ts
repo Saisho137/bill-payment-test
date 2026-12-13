@@ -29,6 +29,6 @@ import { PrismaProductRepository } from './infrastructure/prisma-product.reposit
       inject: [PRODUCT_REPOSITORY]
     }
   ],
-  exports: [ListProductsUseCase, GetProductUseCase]
+  exports: [ListProductsUseCase, GetProductUseCase, PRODUCT_REPOSITORY]
 })
 export class ProductsModule {}
