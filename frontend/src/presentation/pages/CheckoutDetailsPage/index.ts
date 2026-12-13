@@ -1,0 +1,1 @@
+export { CheckoutDetailsPage } from './CheckoutDetailsPage';

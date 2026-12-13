@@ -68,6 +68,8 @@
   --color-warning: light-dark(var(--palette-amber-700), var(--palette-amber-300));
   --color-warning-bg: light-dark(var(--palette-amber-50), var(--palette-amber-950));
 
+  /* Card network logos keep their brand colors on a light chip in both schemes */
+  --color-brand-chip: var(--palette-white);
   --color-backdrop: light-dark(rgb(44 42 41 / 60%), rgb(0 0 0 / 70%));
   --shadow-sm: 0 1px 2px light-dark(rgb(44 42 41 / 8%), rgb(0 0 0 / 40%));
   --shadow-md: 0 8px 24px light-dark(rgb(44 42 41 / 10%), rgb(0 0 0 / 45%));
