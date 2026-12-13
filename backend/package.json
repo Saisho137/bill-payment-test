@@ -66,7 +66,7 @@
     "@eslint/js": "10.0.1",
     "@jest/globals": "30.5.2",
     "@nestjs/cli": "11.0.24",
-    "@nestjs/testing": "11.2.12",
+    "@nestjs/testing": "12.6.3",
     "@swc/core": "1.16.30",
     "@swc/jest": "0.2.39",
     "@types/express": "5.0.6",
