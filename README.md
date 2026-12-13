@@ -20,6 +20,7 @@ Mobile-first checkout demo, **Kiosko**: a product catalog where customers pay wi
 - [Getting started](#getting-started)
 - [CI/CD and conventions](#cicd-and-conventions)
 - [Trade-offs and known limitations](#trade-offs-and-known-limitations)
+- [AI usage](#ai-usage)
 
 ## Architecture
 
@@ -157,7 +158,9 @@ API (`/api/v1`; the full contract with examples is in Swagger):
 Docker: one multi-stage `Dockerfile` builds two images:
 
 - **`api` (default target):** production dependencies only. The Prisma CLI, TypeScript, npm/yarn/corepack and the other databases' query compilers are dropped: 378 MB on disk and 83 MB compressed, down from 807 MB and 173 MB.
-- **`migrator`:** a one-shot job that applies migrations and the idempotent seed before the new API starts.
+- **`migrator`:** a one-shot job that applies migrations and the idempotent seed before the new API starts. It is the `api` image plus a single layer with the Prisma CLI (284 MB, about 70 MB compressed). A host that pulls both stores the shared layers once: about 660 MB in total instead of 1.2 GB with two independent images.
+
+The images stay on Alpine rather than distroless. A distroless Node image is about the same size, has no shell for the health check or for debugging over SSM, and only tracks Node majors, not the exact version pinned here. Removing the package managers from the API image already covers most of the attack-surface benefit.
 
 Both images run as a non-root user. The base image is pinned by digest. `docker compose --profile app up --build` runs both locally, with a read-only root filesystem, no Linux capabilities and `no-new-privileges`.
 
@@ -344,3 +347,11 @@ Deliberate choices to keep the demo small and inside the AWS free credits:
 - **Card token in `sessionStorage`.** It keeps a refresh on the summary step from asking for the card again. The token is single-use, expires in 15 minutes and is cleared when the checkout ends. Keeping it only in memory would force re-entering the card after every reload.
 - **Browser autofill stays on** for personal and card fields (`autocomplete` tokens). Disabling it hurts accessibility and conversion, and browsers ignore `autocomplete="off"` on card fields anyway.
 - **No webhook.** The sandbox account is shared and cannot register a callback URL, so payments are confirmed by polling plus the reconciler. A payment the gateway never resolves expires as `ERROR` after one hour and its reservation is released.
+
+## AI usage
+
+This project was built with [Claude Code](https://claude.com/claude-code) running Claude Opus 5.5 at high reasoning effort, as a pair programmer.
+
+- **Planning:** the brief, the brand manuals and the gateway documentation were turned into a phased plan ([`.claude/plans/implementation-plan.md`](.claude/plans/implementation-plan.md)), with decisions and their reasons. Every phase is one branch and one reviewed pull request.
+- **Implementation:** code, tests, infrastructure and documentation were written in the session and checked against the real gateway sandbox, real browsers (screenshots at iPhone SE size) and a local PostgreSQL before each pull request.
+- **Human in the loop:** the author set the requirements and constraints (dependency age policy, rate-limit design, security rules, infrastructure budget), reviewed and merged each pull request, and corrected the course where needed. Deviations from the plan are recorded in its "Ajustes durante la implementación" section.
