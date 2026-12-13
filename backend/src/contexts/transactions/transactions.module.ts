@@ -20,6 +20,7 @@ import { ProductsModule } from '../products/products.module';
 import { CreateTransactionUseCase } from './application/create-transaction.use-case';
 import { GetAcceptanceTokensUseCase } from './application/get-acceptance-tokens.use-case';
 import { GetQuoteUseCase } from './application/get-quote.use-case';
+import { GetTokenizationKeyUseCase } from './application/get-tokenization-key.use-case';
 import { GetTransactionUseCase } from './application/get-transaction.use-case';
 import { ReconcilePendingTransactionsUseCase } from './application/reconcile-pending-transactions.use-case';
 import { SyncTransactionUseCase } from './application/sync-transaction.use-case';
@@ -75,6 +76,12 @@ const GATEWAY_RETRY_POLICY = {
       provide: GetAcceptanceTokensUseCase,
       useFactory: (gateway: PaymentGateway) => new GetAcceptanceTokensUseCase(gateway),
       inject: [PAYMENT_GATEWAY]
+    },
+    {
+      provide: GetTokenizationKeyUseCase,
+      useFactory: (gateway: PaymentGateway, cache: Cache) =>
+        new GetTokenizationKeyUseCase(gateway, cache),
+      inject: [PAYMENT_GATEWAY, CACHE]
     },
     {
       provide: SyncTransactionUseCase,
@@ -149,6 +156,7 @@ const GATEWAY_RETRY_POLICY = {
   exports: [
     GetQuoteUseCase,
     GetAcceptanceTokensUseCase,
+    GetTokenizationKeyUseCase,
     CreateTransactionUseCase,
     GetTransactionUseCase,
     ReconcilePendingTransactionsUseCase

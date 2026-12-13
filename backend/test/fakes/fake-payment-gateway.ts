@@ -25,6 +25,9 @@ export class FakePaymentGateway implements PaymentGateway {
       personalAuthPermalink: 'https://example.test/data.pdf'
     }
   };
+  tokenizationKey: Outcome<string, PaymentGatewayUnavailableError> = {
+    ok: '-----BEGIN PUBLIC KEY----- MIIBIjAN -----END PUBLIC KEY-----'
+  };
   /** By default the charge is accepted as PENDING, like the real gateway */
   chargeOutcome: ((request: ChargeRequest) => Outcome<GatewayTransaction, ChargeError>) | null =
     null;
@@ -33,6 +36,10 @@ export class FakePaymentGateway implements PaymentGateway {
 
   getAcceptanceTokens(): ResultAsync<AcceptanceTokens, PaymentGatewayUnavailableError> {
     return toResult(this.acceptance);
+  }
+
+  getTokenizationKey(): ResultAsync<string, PaymentGatewayUnavailableError> {
+    return toResult(this.tokenizationKey);
   }
 
   charge(request: ChargeRequest): ResultAsync<GatewayTransaction, ChargeError> {

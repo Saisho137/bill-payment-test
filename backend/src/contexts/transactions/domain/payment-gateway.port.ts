@@ -50,6 +50,8 @@ export type ChargeError =
 /** Outbound port to the card payment provider. The domain never sees HTTP or provider names. */
 export interface PaymentGateway {
   getAcceptanceTokens(): ResultAsync<AcceptanceTokens, PaymentGatewayUnavailableError>;
+  /** RSA public key (PEM) browsers use to encrypt card data before tokenizing it */
+  getTokenizationKey(): ResultAsync<string, PaymentGatewayUnavailableError>;
   charge(request: ChargeRequest): ResultAsync<GatewayTransaction, ChargeError>;
   getTransaction(
     gatewayTransactionId: string

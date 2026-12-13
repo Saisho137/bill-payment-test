@@ -10,19 +10,22 @@ import {
 
 import { GetAcceptanceTokensUseCase } from '../../../contexts/transactions/application/get-acceptance-tokens.use-case';
 import { GetQuoteUseCase } from '../../../contexts/transactions/application/get-quote.use-case';
+import { GetTokenizationKeyUseCase } from '../../../contexts/transactions/application/get-tokenization-key.use-case';
 import { ApiProblemResponse } from '../http/api-problem.response';
 import { resolveResult } from '../http/resolve-result';
 
 import { AcceptanceTokensResponse } from './dto/acceptance-tokens.response';
 import { QuoteQuery } from './dto/quote.query';
 import { QuoteResponse } from './dto/quote.response';
+import { TokenizationKeyResponse } from './dto/tokenization-key.response';
 
 @ApiTags('checkout')
 @Controller({ version: '1' })
 export class CheckoutController {
   constructor(
     private readonly getQuote: GetQuoteUseCase,
-    private readonly getAcceptanceTokens: GetAcceptanceTokensUseCase
+    private readonly getAcceptanceTokens: GetAcceptanceTokensUseCase,
+    private readonly getTokenizationKey: GetTokenizationKeyUseCase
   ) {}
 
   @Get('checkout/quote')
@@ -40,5 +43,16 @@ export class CheckoutController {
   @ApiServiceUnavailableResponse({ type: ApiProblemResponse })
   async acceptanceTokens(): Promise<AcceptanceTokensResponse> {
     return AcceptanceTokensResponse.from(await resolveResult(this.getAcceptanceTokens.execute()));
+  }
+
+  @Get('payment-gateway/tokenization-key')
+  @ApiOperation({
+    summary: 'Public RSA key to encrypt card data in the browser (JWE) before tokenizing it',
+    description: 'Relayed from the gateway, which does not allow browsers to read it directly.'
+  })
+  @ApiOkResponse({ type: TokenizationKeyResponse })
+  @ApiServiceUnavailableResponse({ type: ApiProblemResponse })
+  async tokenizationKey(): Promise<TokenizationKeyResponse> {
+    return { publicKey: await resolveResult(this.getTokenizationKey.execute()) };
   }
 }

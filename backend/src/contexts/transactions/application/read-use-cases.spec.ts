@@ -6,6 +6,7 @@ import { FakePaymentGateway } from '../../../../test/fakes/fake-payment-gateway'
 import { FixedClock } from '../../../../test/fakes/fixed-clock';
 import { InMemoryProductRepository } from '../../../../test/fakes/in-memory-product.repository';
 import { InMemoryTransactionRepository } from '../../../../test/fakes/in-memory-transaction.repository';
+import { InMemoryCache } from '../../../shared/infrastructure/cache/in-memory-cache';
 import { ProductNotFoundError } from '../../products/domain/product.errors';
 import { FeesPolicy } from '../domain/fees.policy';
 import {
@@ -15,6 +16,7 @@ import {
 
 import { GetAcceptanceTokensUseCase } from './get-acceptance-tokens.use-case';
 import { GetQuoteUseCase } from './get-quote.use-case';
+import { GetTokenizationKeyUseCase } from './get-tokenization-key.use-case';
 import { GetTransactionUseCase } from './get-transaction.use-case';
 import { ReconcilePendingTransactionsUseCase } from './reconcile-pending-transactions.use-case';
 import { SyncTransactionUseCase } from './sync-transaction.use-case';
@@ -49,6 +51,27 @@ describe('GetAcceptanceTokensUseCase', () => {
     expect((await useCase.execute())._unsafeUnwrapErr()).toBeInstanceOf(
       PaymentGatewayUnavailableError
     );
+  });
+});
+
+describe('GetTokenizationKeyUseCase', () => {
+  it('relays the public key and caches it', async () => {
+    const gateway = new FakePaymentGateway();
+    const useCase = new GetTokenizationKeyUseCase(gateway, new InMemoryCache(10));
+
+    const first = (await useCase.execute())._unsafeUnwrap();
+    gateway.tokenizationKey = { err: new PaymentGatewayUnavailableError('down') };
+
+    expect((await useCase.execute())._unsafeUnwrap()).toBe(first);
+  });
+
+  it('propagates an unavailable gateway when nothing is cached', async () => {
+    const gateway = new FakePaymentGateway();
+    gateway.tokenizationKey = { err: new PaymentGatewayUnavailableError('down') };
+
+    expect(
+      (await new GetTokenizationKeyUseCase(gateway, new InMemoryCache(10)).execute()).isErr()
+    ).toBe(true);
   });
 });
 
