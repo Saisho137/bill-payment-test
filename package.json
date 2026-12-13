@@ -9,7 +9,12 @@
     "format:fix": "prettier --write .",
     "format:check": "prettier --check .",
     "brand-guard": "sh scripts/brand-guard.sh",
-    "prepush": "npm run format:fix && npm run brand-guard && npm --prefix backend run prepush && npm --prefix frontend run prepush"
+    "prepush": "npm run format:fix && npm run brand-guard && npm --prefix backend run prepush && npm --prefix frontend run prepush",
+    "infra:init": "AWS_PROFILE=${AWS_PROFILE:-kiosko-checkout} terraform -chdir=infra init -backend-config=backend.hcl",
+    "infra:up": "AWS_PROFILE=${AWS_PROFILE:-kiosko-checkout} terraform -chdir=infra apply -var compute_enabled=true",
+    "infra:down": "AWS_PROFILE=${AWS_PROFILE:-kiosko-checkout} terraform -chdir=infra apply -var compute_enabled=false",
+    "infra:status": "AWS_PROFILE=${AWS_PROFILE:-kiosko-checkout} terraform -chdir=infra output compute_enabled",
+    "infra:secrets": "AWS_PROFILE=${AWS_PROFILE:-kiosko-checkout} sh scripts/infra/put-gateway-secrets.sh"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",

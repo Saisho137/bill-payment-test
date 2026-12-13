@@ -1,0 +1,26 @@
+#!/bin/bash
+# First boot: Docker, 1 GB of swap (t3.micro has 1 GB of RAM), the RDS CA bundle and the deploy
+# script, then a deploy of the last images the CD recorded. No CD run is needed after power-on.
+set -euxo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+fallocate -l 1G /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+mkdir -p /etc/ssl/rds /opt/kiosko
+curl --fail --silent --show-error --location \
+  "https://truststore.pki.rds.amazonaws.com/${region}/${region}-bundle.pem" \
+  --output /etc/ssl/rds/ca.pem
+chmod 644 /etc/ssl/rds/ca.pem
+
+set +x # the script itself is not worth tracing
+echo '${deploy_script}' | base64 --decode > /opt/kiosko/deploy.sh
+set -x
+chmod 700 /opt/kiosko/deploy.sh
+
+/opt/kiosko/deploy.sh

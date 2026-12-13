@@ -1,0 +1,113 @@
+#!/bin/bash
+# Deploys the images recorded in SSM: runs the migrator to completion, then replaces the API
+# container and waits for its health check. Run by cloud-init on first boot and by the CD through
+# the SSM document. Secrets are read here, on the host, and reach the containers through env files
+# in a private tmpfs directory that is deleted on exit.
+set -euo pipefail
+
+REGION="${region}"
+PREFIX="${ssm_prefix}"
+LOG_GROUP="${api_log_group}"
+CA=/etc/ssl/rds/ca.pem
+
+param() {
+  aws ssm get-parameter --region "$REGION" --name "$PREFIX/$1" --with-decryption \
+    --query Parameter.Value --output text
+}
+
+API_IMAGE=$(param images/api)
+MIGRATOR_IMAGE=$(param images/migrator)
+if [ "$API_IMAGE" = none ] || [ "$MIGRATOR_IMAGE" = none ]; then
+  echo "No image recorded yet: the first CD run deploys it"
+  exit 0
+fi
+
+ORIGIN_SECRET=$(param secrets/origin-verify)
+DB="${db_user}:$(param database/password)@$(param database/host):5432/${db_name}"
+
+umask 077
+ENV_DIR=$(mktemp -d /run/kiosko-deploy.XXXXXX)
+trap 'rm -rf "$ENV_DIR"' EXIT
+
+# pg (API, seed) verifies with sslmode=verify-full + sslrootcert; the Prisma CLI with
+# sslcert + sslaccept=strict. rds.force_ssl rejects anything unencrypted anyway
+cat > "$ENV_DIR/common.env" <<EOF
+NODE_ENV=production
+LOG_LEVEL=info
+DATABASE_URL=postgresql://$DB?sslmode=verify-full&sslrootcert=$CA
+EOF
+
+cat "$ENV_DIR/common.env" - > "$ENV_DIR/migrator.env" <<EOF
+MIGRATE_DATABASE_URL=postgresql://$DB?sslmode=require&sslcert=$CA&sslaccept=strict
+CHECKPOINT_DISABLE=1
+PRISMA_HIDE_UPDATE_MESSAGE=1
+EOF
+
+cat "$ENV_DIR/common.env" - > "$ENV_DIR/api.env" <<EOF
+NODE_OPTIONS=--max-old-space-size=384
+ORIGIN_VERIFY_SECRET=$ORIGIN_SECRET
+SESSION_SECRET=$(param secrets/session)
+TRUST_PROXY_HOPS=1
+CORS_ORIGINS=
+PAYMENT_GATEWAY_BASE_URL=$(param payment-gateway/base-url)
+PAYMENT_GATEWAY_PUBLIC_KEY=$(param payment-gateway/public-key)
+PAYMENT_GATEWAY_PRIVATE_KEY=$(param payment-gateway/private-key)
+PAYMENT_GATEWAY_INTEGRITY_SECRET=$(param payment-gateway/integrity-secret)
+RATE_LIMIT_PAYMENT_PER_10_MINUTES=20
+RATE_LIMIT_PAYMENT_PER_EMAIL_15_MINUTES=20
+EOF
+
+HARDENING=(
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m
+  --cap-drop ALL --security-opt no-new-privileges
+  --pids-limit 256 --memory 512m
+  --volume "$CA:$CA:ro"
+  --log-driver awslogs --log-opt "awslogs-region=$REGION" --log-opt "awslogs-group=$LOG_GROUP"
+)
+
+echo "Pulling $API_IMAGE and $MIGRATOR_IMAGE"
+docker pull --quiet "$MIGRATOR_IMAGE"
+docker pull --quiet "$API_IMAGE"
+
+echo "Running migrations and seed"
+docker run --rm --name migrator --env-file "$ENV_DIR/migrator.env" "$${HARDENING[@]}" \
+  --log-opt awslogs-stream="migrator-$(date +%s)" "$MIGRATOR_IMAGE"
+
+start_api() {
+  docker rm --force api > /dev/null 2>&1 || true
+  docker run --detach --name api --restart unless-stopped --publish 80:3000 \
+    --env-file "$ENV_DIR/api.env" "$${HARDENING[@]}" \
+    --log-opt awslogs-stream="api-$(date +%s)" "$1" > /dev/null
+}
+
+healthy() {
+  for _ in $(seq 1 45); do
+    if curl --fail --silent --max-time 2 --output /dev/null \
+      --header "X-Origin-Verify: $ORIGIN_SECRET" http://127.0.0.1/api/health/ready; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+PREVIOUS=$(docker inspect --format '{{.Config.Image}}' api 2> /dev/null || true)
+echo "Starting the API"
+start_api "$API_IMAGE"
+if ! healthy; then
+  echo "The new API is not healthy"
+  if [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$API_IMAGE" ]; then
+    echo "Rolling back to $PREVIOUS"
+    start_api "$PREVIOUS"
+  fi
+  exit 1
+fi
+
+# Keep the running images and the previous ones (rollback); api and migrator share layers
+for repo in "$${API_IMAGE%@*}" "$${MIGRATOR_IMAGE%@*}"; do
+  docker images "$repo" --format '{{.ID}}' | awk '!seen[$0]++' | tail -n +3 \
+    | xargs --no-run-if-empty docker rmi --force > /dev/null 2>&1 || true
+done
+docker image prune --force > /dev/null
+
+echo "Deployed $API_IMAGE"

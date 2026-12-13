@@ -1,0 +1,2 @@
+# Copy to backend.hcl (gitignored): `terraform -chdir=infra init -backend-config=backend.hcl`
+bucket = "kiosko-checkout-tfstate-<account-id>"
