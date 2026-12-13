@@ -252,17 +252,23 @@ describe('HTTP API behind CloudFront (e2e)', () => {
     await app.close();
   });
 
-  it('rejects requests that skip CloudFront', async () => {
-    const response = await request(app.getHttpServer()).get('/api/v1/products').expect(403);
+  it.each(['/api/v1/products', '/api/docs', '/api/v1/unknown', '/'])(
+    'rejects %s when the request skips CloudFront',
+    async (path) => {
+      const response = await request(app.getHttpServer()).get(path).expect(403);
 
-    expect(response.body).toMatchObject({ code: 'FORBIDDEN' });
-  });
+      expect(response.headers['content-type']).toContain('application/problem+json');
+      expect(response.body).toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    }
+  );
 
-  it('serves requests carrying the origin secret', async () => {
-    await request(app.getHttpServer())
+  it('serves requests carrying the origin secret, never cacheable', async () => {
+    const response = await request(app.getHttpServer())
       .get('/api/v1/products')
       .set('X-Origin-Verify', secret)
       .expect(200);
+
+    expect(response.headers['cache-control']).toBe('no-store');
   });
 });
 

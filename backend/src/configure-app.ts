@@ -1,9 +1,11 @@
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 
 import { APP_CONFIG, type AppConfig } from './config/app-config';
+import { originVerify } from './entry-points/api/http/origin-verify.middleware';
 import { SWAGGER_PATH, setupSwagger } from './entry-points/api/swagger';
 
 const BODY_LIMIT = '10kb';
@@ -13,6 +15,8 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
   const config = app.get<AppConfig>(APP_CONFIG);
 
   app.useLogger(app.get(Logger));
+  // First middleware: without CloudFront's secret nothing else runs (docs, 404s, throttling)
+  app.use(originVerify(config.originVerifySecret));
   // Behind CloudFront: req.ip is the viewer, so throttling is per client and not per edge node
   app.set('trust proxy', config.trustProxyHops);
   app.disable('x-powered-by');
@@ -41,6 +45,12 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
       frameguard: { action: 'deny' }
     })
   );
+
+  // Responses carry prices, stock and personal data: no browser or shared cache may keep them
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
 
   if (config.corsOrigins.length > 0) {
     app.enableCors({ origin: [...config.corsOrigins], exposedHeaders: ['X-Request-Id'] });
