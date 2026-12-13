@@ -130,8 +130,8 @@ Resilience patterns:
   - The same key with a different payload gets 422.
   - A `UNIQUE` column in PostgreSQL keeps the guarantee across restarts.
 - **Stock reservation:** a conditional `UPDATE … WHERE stock - reserved >= quantity`, so two buyers can never take the last unit. Finalization is a guarded `UPDATE … WHERE status = 'PENDING'`, so each payment is applied exactly once whoever finalizes it (poll, reconciler or retry).
-- **No double charges at the gateway:** our transaction id is the gateway reference, and the gateway refuses duplicates. A retried charge that hits a duplicate adopts the existing payment.
-- **Outbound calls:** per-attempt timeout, retries only on network errors, timeouts and 5xx, with exponential backoff and full jitter inside a time budget that stays below CloudFront's origin timeout. A circuit breaker fails fast while the gateway is down.
+- **No double charges at the gateway:** our transaction id is the gateway reference, and the gateway refuses duplicates. The charge itself is sent **once** (10 s timeout): its consent token is single-use, so a retry of a request the gateway already processed would be rejected for the token and hide a real charge (found in the live smoke test). A timeout or 5xx leaves the transaction `PENDING`, and the reconciler finds the charge by reference or resubmits it.
+- **Outbound calls:** per-attempt timeout; reads retry on network errors, timeouts and 5xx with exponential backoff and full jitter inside a time budget that stays below CloudFront's origin timeout. A circuit breaker fails fast while the gateway is down.
 - **Reconciler:** runs every 15 s with per-transaction backoff and jitter. It recovers charges whose response was lost (lookup by reference) and expires payments after 1 h.
 - **Card-testing guard:** default limits are 5 payment attempts per session every 10 minutes and 5 per customer email every 15 minutes (keyed by an HMAC of the email). A 429 carries `Retry-After` and `retryAfterSeconds`, and the UI says how long to wait. The demo deployment raises these limits so evaluators can repeat the flow.
 

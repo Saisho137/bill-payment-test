@@ -10,6 +10,11 @@ export type HttpFailure =
   | { readonly kind: 'timeout' }
   | { readonly kind: 'status'; readonly status: number; readonly body: unknown };
 
+export interface SendOptions {
+  readonly retry?: boolean;
+  readonly timeoutMs?: number;
+}
+
 export interface RetryPolicy {
   readonly maxAttempts: number;
   readonly baseDelayMs: number;
@@ -70,16 +75,23 @@ export class ResilientHttpClient {
     return Math.floor(this.random() * ceiling);
   }
 
-  send(request: HttpRequest, { retry = true } = {}): ResultAsync<HttpResponse, HttpFailure> {
+  /**
+   * `retry: false` for requests that must reach the server at most once; `timeoutMs` overrides the
+   * per-attempt timeout (a single attempt can afford a longer one)
+   */
+  send(
+    request: HttpRequest,
+    { retry = true, timeoutMs = this.policy.timeoutMs }: SendOptions = {}
+  ): ResultAsync<HttpResponse, HttpFailure> {
     const deadline = this.now() + this.policy.budgetMs;
     const attempt = (number: number): ResultAsync<HttpResponse, HttpFailure> =>
-      this.once(request).orElse((failure) => {
+      this.once(request, timeoutMs).orElse((failure) => {
         const delay = this.backoffDelay(number);
         const canRetry =
           retry &&
           isRetryable(failure) &&
           number + 1 < this.policy.maxAttempts &&
-          this.now() + delay + this.policy.timeoutMs <= deadline;
+          this.now() + delay + timeoutMs <= deadline;
         if (!canRetry) {
           return errAsync(failure);
         }
@@ -88,11 +100,11 @@ export class ResilientHttpClient {
     return attempt(0);
   }
 
-  private once(request: HttpRequest): ResultAsync<HttpResponse, HttpFailure> {
+  private once(request: HttpRequest, timeoutMs: number): ResultAsync<HttpResponse, HttpFailure> {
     const init: RequestInit = {
       method: request.method,
       headers: { Accept: 'application/json', ...request.headers },
-      signal: AbortSignal.timeout(this.policy.timeoutMs)
+      signal: AbortSignal.timeout(timeoutMs)
     };
     if (request.body !== undefined) {
       init.body = JSON.stringify(request.body);

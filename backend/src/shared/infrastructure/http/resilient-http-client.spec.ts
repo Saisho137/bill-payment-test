@@ -98,6 +98,16 @@ describe('ResilientHttpClient', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('applies a per-request timeout instead of the policy one', async () => {
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+    const { client } = setup([json({ ok: true })]);
+
+    await client.send({ method: 'POST', url: 'https://gw.test/x' }, { timeoutMs: 9_000 });
+
+    expect(timeout).toHaveBeenCalledWith(9_000);
+    timeout.mockRestore();
+  });
+
   it('stops retrying when the time budget would be exceeded', async () => {
     // The first delay is 50 ms: 50 + a 500 ms attempt would end past the 520 ms budget
     const { client, fetchMock } = setup([json({}, 503), json({}, 503)], {
