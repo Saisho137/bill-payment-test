@@ -360,3 +360,5 @@ This project was built with [Claude Code](https://claude.com/claude-code) runnin
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md): anyone may use, study, modify and share this code for noncommercial purposes (personal study, research, education, hobby projects, nonprofit and public organizations). Commercial use requires the author's written permission. An additional permission lets the organization that requested this technical test clone, run, deploy and review it, solely to evaluate the author's application.
+
+Third-party files keep their own license: the AWS agent skills in `.claude/skills/` come from [AWS Agent Toolkit](https://github.com/aws/agent-toolkit-for-aws) under Apache-2.0 (see `.claude/skills/LICENSE` and `NOTICE`).
