@@ -58,7 +58,6 @@
     "neverthrow": "8.2.0",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
-    "prisma": "7.10.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "zod": "4.6.7"
@@ -79,6 +78,7 @@
     "eslint-plugin-import-x": "4.19.1",
     "jest": "30.5.2",
     "jest-mock-extended": "4.0.2",
+    "prisma": "7.10.1",
     "supertest": "7.3.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0"

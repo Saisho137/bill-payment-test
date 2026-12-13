@@ -1,4 +1,5 @@
-# Local development only. Same Postgres major as the RDS instance.
+# Local development. `docker compose up -d` starts only Postgres (same major as RDS);
+# `docker compose --profile app up --build` also runs the production images (migrator, then API).
 services:
   postgres:
     image: postgres:18-alpine
@@ -17,6 +18,42 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  migrate:
+    profiles: [app]
+    build:
+      context: backend
+      target: migrator
+    image: bill-payment-migrator:local
+    env_file: backend/.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-bill_payment}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    profiles: [app]
+    build:
+      context: backend
+    image: bill-payment-api:local
+    env_file: backend/.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-app}@postgres:5432/${POSTGRES_DB:-bill_payment}
+      # Local-only values; production reads them from SSM Parameter Store
+      SESSION_SECRET: ${SESSION_SECRET:-local-session-secret-at-least-32-characters}
+      ORIGIN_VERIFY_SECRET: ${ORIGIN_VERIFY_SECRET:-local-origin-secret-at-least-32-characters}
+      CORS_ORIGINS: ''
+    ports:
+      - '${API_PORT:-3001}:3000'
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   postgres-data:

@@ -103,9 +103,11 @@ jobs:
           if-no-files-found: ignore
 
       - run: npm run build
-      # The deploy ships this image: a broken Dockerfile must fail the PR, not the deploy
-      - name: Build Docker image
-        run: docker build --tag bill-payment-api:ci .
+      # The deploy ships these images: a broken Dockerfile must fail the PR, not the deploy
+      - name: Build Docker images
+        run: |
+          docker build --target migrator --tag bill-payment-migrator:ci .
+          docker build --tag bill-payment-api:ci .
 
   frontend:
     name: Frontend · Lint · Typecheck · Test · Build
