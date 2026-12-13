@@ -3,7 +3,7 @@
  * the HTTP mapping lives in the entry points.
  */
 export type DomainErrorKind =
-  'VALIDATION' | 'NOT_FOUND' | 'CONFLICT' | 'UNAVAILABLE' | 'UNEXPECTED';
+  'VALIDATION' | 'NOT_FOUND' | 'CONFLICT' | 'RATE_LIMITED' | 'UNAVAILABLE' | 'UNEXPECTED';
 
 export abstract class DomainError {
   abstract readonly kind: DomainErrorKind;

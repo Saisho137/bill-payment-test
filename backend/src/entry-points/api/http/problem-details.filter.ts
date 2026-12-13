@@ -65,6 +65,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
     const response = http.getResponse<Response>();
 
     const problem = this.toProblem(exception);
+    if (problem.status === 429 && typeof problem['retryAfterSeconds'] === 'number') {
+      response.setHeader('Retry-After', String(problem['retryAfterSeconds']));
+    }
     if (problem.status >= 500) {
       this.logger.error({ err: exception, path: request.originalUrl }, problem.detail);
     }
