@@ -44,6 +44,31 @@ updates:
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
 
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      react:
+        patterns: ['react', 'react-dom', '@types/react', '@types/react-dom']
+      testing:
+        patterns: ['jest', '@jest/*', 'jest-environment-jsdom', '@testing-library/*', '@swc/*']
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint supports typescript <6.1 (TypeScript 7 is the native port)
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+
   # Docker base image of the API
   - package-ecosystem: docker
     directory: /backend

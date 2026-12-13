@@ -8,7 +8,7 @@
     "format:fix": "prettier --write .",
     "format:check": "prettier --check .",
     "brand-guard": "sh scripts/brand-guard.sh",
-    "prepush": "npm run format:fix && npm run brand-guard && npm --prefix backend run prepush"
+    "prepush": "npm run format:fix && npm run brand-guard && npm --prefix backend run prepush && npm --prefix frontend run prepush"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
