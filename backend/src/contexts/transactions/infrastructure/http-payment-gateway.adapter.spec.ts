@@ -92,8 +92,17 @@ describe('HttpPaymentGatewayAdapter', () => {
     });
   });
 
-  it('reports an unexpected merchant answer as unavailable', async () => {
-    const { adapter } = setup(json({ data: {} }));
+  it.each([
+    ['missing tokens', {}],
+    [
+      'a non-https permalink',
+      {
+        presigned_acceptance: { acceptance_token: 'acc', permalink: 'javascript:alert(1)' },
+        presigned_personal_data_auth: { acceptance_token: 'per', permalink: 'http://t/data.pdf' }
+      }
+    ]
+  ])('reports an unexpected merchant answer (%s) as unavailable', async (_case, data) => {
+    const { adapter } = setup(json({ data }));
 
     expect((await adapter.getAcceptanceTokens())._unsafeUnwrapErr()).toBeInstanceOf(
       PaymentGatewayUnavailableError

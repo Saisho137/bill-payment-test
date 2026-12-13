@@ -59,6 +59,21 @@ const envSchema = z
         context.addIssue({ code: 'custom', message: 'is required in production', path: [key] });
       }
     }
+    // CloudFront serves the SPA and the API from one origin: production never needs CORS
+    if (env.CORS_ORIGINS?.trim()) {
+      context.addIssue({
+        code: 'custom',
+        message: 'must be empty in production (same origin)',
+        path: ['CORS_ORIGINS']
+      });
+    }
+    if (env.PAYMENT_GATEWAY_BASE_URL && !env.PAYMENT_GATEWAY_BASE_URL.startsWith('https://')) {
+      context.addIssue({
+        code: 'custom',
+        message: 'must use https in production',
+        path: ['PAYMENT_GATEWAY_BASE_URL']
+      });
+    }
   });
 
 export interface AppConfig {
