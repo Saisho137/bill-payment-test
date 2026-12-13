@@ -1,0 +1,2 @@
+# Copy to terraform.tfvars (gitignored). compute_enabled is passed by `npm run infra:up|down`.
+payment_gateway_origin = "https://sandbox.gateway.example"
