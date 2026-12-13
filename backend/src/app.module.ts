@@ -6,7 +6,6 @@ import { LoggerModule } from 'nestjs-pino';
 import { APP_CONFIG } from './config/app-config';
 import { ConfigModule } from './config/config.module';
 import { ApiModule } from './entry-points/api/api.module';
-import { OriginVerifyGuard } from './entry-points/api/http/origin-verify.guard';
 import { ProblemDetailsFilter } from './entry-points/api/http/problem-details.filter';
 import { buildThrottlerOptions, ClientThrottlerGuard } from './entry-points/api/http/rate-limit';
 import { JobsModule } from './entry-points/jobs/jobs.module';
@@ -32,7 +31,6 @@ import { SessionTokenService } from './shared/infrastructure/security/session-to
   ],
   providers: [
     // Order matters: reject direct origin hits before counting them against the rate limit
-    { provide: APP_GUARD, useClass: OriginVerifyGuard },
     { provide: APP_GUARD, useClass: ClientThrottlerGuard },
     { provide: APP_FILTER, useClass: ProblemDetailsFilter }
   ]
