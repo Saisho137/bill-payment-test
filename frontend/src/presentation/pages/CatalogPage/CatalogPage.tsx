@@ -5,6 +5,7 @@ import { checkoutStarted } from '@/application/checkout/checkout.slice';
 import { useAppDispatch } from '@/application/hooks';
 import type { Product } from '@/domain/catalog/product';
 import { useGetProductsQuery } from '@/infrastructure/api/catalog.api';
+import { toProblem } from '@/infrastructure/api/problem';
 import { Button } from '@/shared/ui/atoms/Button';
 import { Icon } from '@/shared/ui/atoms/Icon';
 import { StatusMessage } from '@/shared/ui/molecules/StatusMessage';
@@ -14,7 +15,7 @@ import { ProductGrid, ProductGridSkeleton } from '../../components/organisms/Pro
 import styles from './CatalogPage.module.css';
 
 function CatalogContent() {
-  const { data: products, isLoading, isError, refetch, isFetching } = useGetProductsQuery();
+  const { data: products, isLoading, isError, error, refetch, isFetching } = useGetProductsQuery();
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
 
@@ -28,6 +29,14 @@ function CatalogContent() {
 
   if (isLoading) {
     return <ProductGridSkeleton />;
+  }
+  // CloudFront answers /api with this problem while the demo's servers are switched off
+  if (isError && toProblem(error).code === 'DEMO_OFFLINE') {
+    return (
+      <StatusMessage icon='clock' title='La demo está apagada'>
+        Los servidores se encienden para cada revisión. Vuelve a intentarlo más tarde.
+      </StatusMessage>
+    );
   }
   if (isError) {
     return (
