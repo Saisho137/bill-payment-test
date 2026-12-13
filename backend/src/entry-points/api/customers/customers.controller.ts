@@ -1,52 +1,35 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
   ApiCreatedResponse,
-  ApiNotFoundResponse,
-  ApiOkResponse,
   ApiOperation,
   ApiTags,
   ApiUnprocessableEntityResponse
 } from '@nestjs/swagger';
-import type { Response } from 'express';
 
-import { GetCustomerUseCase } from '../../../contexts/customers/application/get-customer.use-case';
 import { RegisterCustomerUseCase } from '../../../contexts/customers/application/register-customer.use-case';
 import { ApiProblemResponse } from '../http/api-problem.response';
 import { resolveResult } from '../http/resolve-result';
 
-import { CustomerResponse } from './dto/customer.response';
 import { RegisterCustomerRequest } from './dto/register-customer.request';
+import { RegisteredCustomerResponse } from './dto/registered-customer.response';
 
 @ApiTags('customers')
 @Controller({ path: 'customers', version: '1' })
 export class CustomersController {
-  constructor(
-    private readonly registerCustomer: RegisterCustomerUseCase,
-    private readonly getCustomer: GetCustomerUseCase
-  ) {}
+  constructor(private readonly registerCustomer: RegisterCustomerUseCase) {}
 
   @Post()
+  @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: 'Register the customer of a checkout (find-or-create by email)',
-    description: 'An existing email returns the stored customer unchanged (200).'
+    description:
+      'A known email reuses the stored customer without changing it. The answer is the same ' +
+      'either way (201 with the id only), so it does not reveal whether an email is registered.'
   })
-  @ApiCreatedResponse({ type: CustomerResponse, description: 'New customer' })
-  @ApiOkResponse({ type: CustomerResponse, description: 'The email was already registered' })
+  @ApiCreatedResponse({ type: RegisteredCustomerResponse })
   @ApiUnprocessableEntityResponse({ type: ApiProblemResponse })
-  async register(
-    @Body() body: RegisterCustomerRequest,
-    @Res({ passthrough: true }) response: Response
-  ): Promise<CustomerResponse> {
-    const { customer, created } = await resolveResult(this.registerCustomer.execute(body));
-    response.status(created ? 201 : 200);
-    return CustomerResponse.from(customer);
-  }
-
-  @Get(':id')
-  @ApiOperation({ summary: 'Get a customer (personal data masked)' })
-  @ApiOkResponse({ type: CustomerResponse })
-  @ApiNotFoundResponse({ type: ApiProblemResponse })
-  async findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<CustomerResponse> {
-    return CustomerResponse.from(await resolveResult(this.getCustomer.execute(id)));
+  async register(@Body() body: RegisterCustomerRequest): Promise<RegisteredCustomerResponse> {
+    const { customer } = await resolveResult(this.registerCustomer.execute(body));
+    return { id: customer.id };
   }
 }
