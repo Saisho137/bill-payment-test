@@ -221,7 +221,7 @@ describe('Checkout API (e2e)', () => {
       await request(app.getHttpServer()).get(`/api/v1/deliveries/${body.delivery.id}`).expect(200);
       await request(app.getHttpServer())
         .get('/api/v1/transactions')
-        .query({ idempotencyKey: uuid(1) })
+        .set('Idempotency-Key', uuid(1))
         .expect(200);
     });
 
@@ -262,8 +262,12 @@ describe('Checkout API (e2e)', () => {
         .expect(404);
       await request(app.getHttpServer())
         .get('/api/v1/transactions')
-        .query({ idempotencyKey: uuid(998) })
+        .set('Idempotency-Key', uuid(998))
         .expect(404);
+      await request(app.getHttpServer())
+        .get('/api/v1/transactions')
+        .query({ idempotencyKey: uuid(998) })
+        .expect(400);
       await request(app.getHttpServer())
         .get(`/api/v1/deliveries/${uuid(998)}`)
         .expect(404);

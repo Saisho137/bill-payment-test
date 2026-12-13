@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -21,7 +21,6 @@ import { PaymentAttempt } from '../http/rate-limit';
 import { resolveResult } from '../http/resolve-result';
 
 import { CreateTransactionRequest } from './dto/create-transaction.request';
-import { TransactionLookupQuery } from './dto/transaction-lookup.query';
 import { TransactionResponse } from './dto/transaction.response';
 
 @ApiTags('transactions')
@@ -77,16 +76,21 @@ export class TransactionsController {
   @Get()
   @ApiOperation({
     summary: 'Find the transaction created with an Idempotency-Key',
-    description: 'Lets the client recover after a refresh in the middle of the payment.'
+    description:
+      'Lets the client recover after a refresh in the middle of the payment. The key travels ' +
+      'in the header, never in the URL, so it does not end up in access logs.'
   })
+  @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'UUID v4 sent when paying' })
   @ApiOkResponse({ type: TransactionResponse })
   @ApiNotFoundResponse({
     type: ApiProblemResponse,
     description: 'The payment never reached the API'
   })
-  async findByIdempotencyKey(@Query() query: TransactionLookupQuery): Promise<TransactionResponse> {
+  async findByIdempotencyKey(
+    @IdempotencyKey() idempotencyKey: string
+  ): Promise<TransactionResponse> {
     return TransactionResponse.from(
-      await resolveResult(this.getTransaction.execute({ idempotencyKey: query.idempotencyKey }))
+      await resolveResult(this.getTransaction.execute({ idempotencyKey }))
     );
   }
 
