@@ -79,6 +79,8 @@ jobs:
 
       - run: npm install -g "npm@$(node -p "require('./package.json').volta.npm")"
       - run: npm ci
+      # Known vulnerabilities in what ships (dev tooling is excluded); fails on high or critical
+      - run: npm audit --omit=dev --audit-level=high
       # Type-aware lint and the tests import the generated client
       - run: npm run prisma:generate
       - run: npm run lint
@@ -127,6 +129,7 @@ jobs:
 
       - run: npm install -g "npm@$(node -p "require('./package.json').volta.npm")"
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:cov
