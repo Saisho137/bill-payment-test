@@ -1,6 +1,6 @@
-# bill-payment-test
+# kiosko-checkout
 
-[![CI](https://github.com/Saisho137/bill-payment-test/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Saisho137/bill-payment-test/actions/workflows/ci.yml)
+[![CI](https://github.com/Saisho137/kiosko-checkout/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Saisho137/kiosko-checkout/actions/workflows/ci.yml)
 
 Mobile-first checkout demo, **Kiosko**: a product catalog where customers pay with a credit card through a third-party payment gateway sandbox. A NestJS API handles stock, customers, transactions and deliveries.
 
