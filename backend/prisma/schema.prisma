@@ -1,0 +1,29 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  // CommonJS output resolves extensionless relative imports
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Catalog item. Money is stored in minor units (cents) to avoid floating point errors.
+/// `available = stock - reserved`; CHECK constraints live in the migration SQL.
+model Product {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  sku          String   @unique
+  name         String
+  description  String
+  imagePath    String   @map("image_path")
+  priceInCents Int      @map("price_in_cents")
+  currency     String   @default("COP") @db.Char(3)
+  stock        Int
+  reserved     Int      @default(0)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("products")
+}
