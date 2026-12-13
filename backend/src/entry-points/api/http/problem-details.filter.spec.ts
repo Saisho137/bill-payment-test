@@ -3,6 +3,7 @@ import { type ArgumentsHost, BadRequestException, Logger, NotFoundException } fr
 import { ThrottlerException } from '@nestjs/throttler';
 
 import { ProductNotFoundError } from '../../../contexts/products/domain/product.errors';
+import { TooManyPaymentAttemptsError } from '../../../contexts/transactions/domain/transaction.errors';
 import { UnexpectedError } from '../../../shared/domain/domain-error';
 
 import { DomainErrorException } from './domain-error.exception';
@@ -72,6 +73,20 @@ describe('ProblemDetailsFilter', () => {
       code: 'NOT_FOUND',
       detail: 'Cannot GET /nope'
     });
+  });
+
+  it('adds Retry-After to domain rate limits', () => {
+    const setHeader = jest.fn();
+    const response = { status, setHeader };
+    new ProblemDetailsFilter().catch(
+      new DomainErrorException(new TooManyPaymentAttemptsError(120)),
+      {
+        switchToHttp: () => ({ getRequest: () => request, getResponse: () => response })
+      } as unknown as ArgumentsHost
+    );
+
+    expect(setHeader).toHaveBeenCalledWith('Retry-After', '120');
+    expect(status).toHaveBeenCalledWith(429);
   });
 
   it('renders rate limiting as 429', () => {
