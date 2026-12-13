@@ -25,5 +25,132 @@ model Product {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  transactions Transaction[]
+
   @@map("products")
+}
+
+enum LegalIdType {
+  CC
+  CE
+  NIT
+  PP
+  TI
+}
+
+enum TransactionStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  VOIDED
+  ERROR
+}
+
+enum DeliveryStatus {
+  PENDING
+  ASSIGNED
+  CANCELLED
+}
+
+enum CardBrand {
+  VISA
+  MASTERCARD
+}
+
+enum StatusChangeSource {
+  API
+  SYNC
+  RECONCILER
+}
+
+/// Registered once per email; later checkouts reuse it (never overwritten anonymously).
+model Customer {
+  id          String      @id @db.Uuid
+  email       String      @unique
+  fullName    String      @map("full_name")
+  phone       String
+  legalIdType LegalIdType @map("legal_id_type")
+  legalId     String      @map("legal_id")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  transactions Transaction[]
+  deliveries   Delivery[]
+
+  @@map("customers")
+}
+
+/// One checkout attempt. Amounts are a snapshot taken when it was created.
+model Transaction {
+  id                   String            @id @db.Uuid
+  /// Human-friendly transaction number shown to the customer
+  number               Int               @unique @default(autoincrement())
+  /// Sent to the payment gateway, which rejects duplicates: protects against double charges
+  reference            String            @unique
+  idempotencyKey       String            @unique @map("idempotency_key") @db.Uuid
+  requestHash          String            @map("request_hash") @db.Char(64)
+  customerId           String            @map("customer_id") @db.Uuid
+  productId            String            @map("product_id") @db.Uuid
+  quantity             Int
+  unitPriceInCents     Int               @map("unit_price_in_cents")
+  productAmountInCents Int               @map("product_amount_in_cents")
+  baseFeeInCents       Int               @map("base_fee_in_cents")
+  deliveryFeeInCents   Int               @map("delivery_fee_in_cents")
+  totalInCents         Int               @map("total_in_cents")
+  currency             String            @db.Char(3)
+  status               TransactionStatus @default(PENDING)
+  statusReason         String?           @map("status_reason")
+  gatewayTransactionId String?           @unique @map("gateway_transaction_id")
+  cardBrand            CardBrand         @map("card_brand")
+  cardLastFour         String            @map("card_last_four") @db.Char(4)
+  installments         Int
+  syncAttempts         Int               @default(0) @map("sync_attempts")
+  nextSyncAt           DateTime          @map("next_sync_at") @db.Timestamptz(3)
+  finalizedAt          DateTime?         @map("finalized_at") @db.Timestamptz(3)
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer                  @relation(fields: [customerId], references: [id])
+  product  Product                   @relation(fields: [productId], references: [id])
+  delivery Delivery?
+  history  TransactionStatusChange[]
+
+  @@index([status, nextSyncAt])
+  @@map("transactions")
+}
+
+model Delivery {
+  id            String         @id @db.Uuid
+  transactionId String         @unique @map("transaction_id") @db.Uuid
+  customerId    String         @map("customer_id") @db.Uuid
+  recipientName String         @map("recipient_name")
+  phone         String
+  addressLine   String         @map("address_line")
+  city          String
+  region        String
+  postalCode    String?        @map("postal_code")
+  status        DeliveryStatus @default(PENDING)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+  customer    Customer    @relation(fields: [customerId], references: [id])
+
+  @@map("deliveries")
+}
+
+/// Audit trail of every status change and who made it
+model TransactionStatusChange {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  transactionId String             @map("transaction_id") @db.Uuid
+  fromStatus    TransactionStatus? @map("from_status")
+  toStatus      TransactionStatus  @map("to_status")
+  reason        String?
+  source        StatusChangeSource
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  transaction Transaction @relation(fields: [transactionId], references: [id])
+
+  @@index([transactionId])
+  @@map("transaction_status_changes")
 }
