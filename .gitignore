@@ -3,7 +3,6 @@ docs/
 
 # Local-only notes and agent instructions
 CLAUDE.md
-AWS-FREE-PLAN-SETUP.md
 .claude/settings.local.json
 
 # Dependencies and build output
