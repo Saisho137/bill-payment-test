@@ -1,0 +1,85 @@
+{
+  "name": "bill-payment-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Checkout API: catalog, stock, customers, transactions and deliveries",
+  "scripts": {
+    "prisma:generate": "prisma generate",
+    "build": "npm run prisma:generate && tsc -p tsconfig.build.json",
+    "start": "node dist/src/main.js",
+    "start:dev": "npm run prisma:generate && nest start --watch",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "jest",
+    "test:cov": "jest --coverage",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "prepush": "npm run lint:fix && npm run typecheck && npm run test:cov && npm run build"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.0.0",
+      "onFail": "error"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.10.0 <12",
+      "onFail": "error"
+    }
+  },
+  "volta": {
+    "node": "24.24.0",
+    "npm": "11.21.3"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "@scarf/scarf@1.4.0": false,
+    "@swc/core@1.16.30": true,
+    "@parcel/watcher@2.6.0": false
+  },
+  "dependencies": {
+    "@nestjs/common": "11.2.12",
+    "@nestjs/core": "11.2.12",
+    "@nestjs/platform-express": "11.2.12",
+    "@nestjs/swagger": "11.4.8",
+    "@nestjs/terminus": "11.1.1",
+    "@nestjs/throttler": "6.8.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
+    "helmet": "9.0.0",
+    "nestjs-pino": "5.3.2",
+    "neverthrow": "8.2.0",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "prisma": "7.10.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@jest/globals": "30.5.2",
+    "@nestjs/cli": "11.0.24",
+    "@nestjs/testing": "11.2.12",
+    "@swc/core": "1.16.30",
+    "@swc/jest": "0.2.39",
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.4",
+    "@types/supertest": "7.2.1",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-import-resolver-typescript": "4.4.6",
+    "eslint-plugin-import-x": "4.19.0",
+    "jest": "30.5.2",
+    "jest-mock-extended": "4.0.2",
+    "supertest": "7.3.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}
