@@ -61,12 +61,18 @@ describe('loadConfig', () => {
     );
   });
 
+  it('parses the development CORS origins', () => {
+    expect(
+      loadConfig({ DATABASE_URL, ...GATEWAY, CORS_ORIGINS: 'http://localhost:5173, https://a.b ,' })
+        .corsOrigins
+    ).toEqual(['http://localhost:5173', 'https://a.b']);
+  });
+
   it('parses explicit values', () => {
     const config = loadConfig({
       ...PRODUCTION,
       PORT: '8080',
       LOG_LEVEL: 'warn',
-      CORS_ORIGINS: 'http://localhost:5173, https://example.org ,',
       TRUST_PROXY_HOPS: '2',
       SESSION_TTL_MINUTES: '30',
       RATE_LIMIT_IP_PER_MINUTE: '100',
@@ -85,7 +91,7 @@ describe('loadConfig', () => {
       nodeEnv: 'production',
       port: 8080,
       logLevel: 'warn',
-      corsOrigins: ['http://localhost:5173', 'https://example.org'],
+      corsOrigins: [],
       originVerifySecret: SECRET,
       trustProxyHops: 2,
       session: { secret: SECRET, ttlMs: 30 * 60_000, cookieName: '__Host-sid', secureCookie: true },
@@ -130,6 +136,18 @@ describe('loadConfig', () => {
   it('requires both secrets in production', () => {
     expect(() => loadConfig({ NODE_ENV: 'production', DATABASE_URL, ...GATEWAY })).toThrow(
       'ORIGIN_VERIFY_SECRET: is required in production; SESSION_SECRET: is required in production'
+    );
+  });
+
+  it('rejects cross-origin and plain-HTTP settings in production', () => {
+    expect(() =>
+      loadConfig({
+        ...PRODUCTION,
+        CORS_ORIGINS: 'https://evil.test',
+        PAYMENT_GATEWAY_BASE_URL: 'http://gateway.test/v1/'
+      })
+    ).toThrow(
+      'CORS_ORIGINS: must be empty in production (same origin); PAYMENT_GATEWAY_BASE_URL: must use https in production'
     );
   });
 

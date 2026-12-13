@@ -24,6 +24,9 @@ import {
 
 import { integritySignature } from './integrity-signature';
 
+/** The checkout renders these links: only https URLs from the gateway are accepted */
+const HTTPS_URL = z.url({ protocol: /^https$/ });
+
 export interface PaymentGatewayConfig {
   readonly baseUrl: string;
   readonly publicKey: string;
@@ -34,8 +37,8 @@ export interface PaymentGatewayConfig {
 /* Gateway answers are external input: parsed, never trusted */
 const merchantSchema = z.object({
   data: z.object({
-    presigned_acceptance: z.object({ acceptance_token: z.string(), permalink: z.string() }),
-    presigned_personal_data_auth: z.object({ acceptance_token: z.string(), permalink: z.string() })
+    presigned_acceptance: z.object({ acceptance_token: z.string(), permalink: HTTPS_URL }),
+    presigned_personal_data_auth: z.object({ acceptance_token: z.string(), permalink: HTTPS_URL })
   })
 });
 
