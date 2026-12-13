@@ -1,0 +1,128 @@
+/*
+ * Design tokens in two layers:
+ * 1. Palette: raw brand values. Components never use them directly.
+ * 2. Semantic tokens: what components consume. Each one resolves to a different palette value
+ *    per color scheme with light-dark(), so switching the scheme on :root re-themes everything.
+ */
+:root {
+  /* 1. Palette */
+  --palette-ink: #2c2a29;
+  --palette-ink-900: #1b1a19;
+  --palette-ink-800: #252322;
+  --palette-ink-700: #2f2d2c;
+  --palette-ink-600: #3d3a38;
+  --palette-stone-500: #5e5a57;
+  --palette-stone-300: #b5b1ae;
+  --palette-stone-200: #e4e2df;
+  --palette-paper: #fafafa;
+  --palette-white: #ffffff;
+  --palette-mint: #b0f2ae;
+  --palette-forest: #00825a;
+  --palette-forest-900: #0f3327;
+  --palette-sky: #99d1fc;
+  --palette-lime: #dfff61;
+  --palette-red-700: #b42318;
+  --palette-red-200: #fda29b;
+  --palette-red-50: #fef3f2;
+  --palette-red-950: #3b1513;
+  --palette-amber-700: #b54708;
+  --palette-amber-300: #fec84b;
+  --palette-amber-50: #fef0c7;
+  --palette-amber-950: #3a2a06;
+
+  /* Follows the system by default; theme-init.js / the toggle pin it through the meta tag */
+  color-scheme: light dark;
+
+  &:has(> head > meta[name='color-scheme'][content='light']) {
+    color-scheme: light;
+  }
+
+  &:has(> head > meta[name='color-scheme'][content='dark']) {
+    color-scheme: dark;
+  }
+
+  /* 2. Semantic tokens (light value, dark value) */
+  --color-bg: light-dark(var(--palette-paper), var(--palette-ink-900));
+  --color-surface: light-dark(var(--palette-white), var(--palette-ink-800));
+  --color-surface-raised: light-dark(var(--palette-white), var(--palette-ink-700));
+  --color-surface-sunken: light-dark(#f1f0ee, #141312);
+  --color-text: light-dark(var(--palette-ink), #f4f4f2);
+  --color-text-muted: light-dark(var(--palette-stone-500), var(--palette-stone-300));
+  --color-border: light-dark(var(--palette-stone-200), var(--palette-ink-600));
+
+  /* Brand rule: dark buttons on light backgrounds, mint buttons on dark ones */
+  --color-primary: light-dark(var(--palette-ink), var(--palette-mint));
+  --color-primary-hover: light-dark(#454240, #c6f7c4);
+  --color-on-primary: light-dark(var(--palette-paper), var(--palette-ink));
+  --color-accent: var(--palette-mint);
+  /* Brand mark: nested rounded squares that alternate primary and this color */
+  --color-brand-mark-inner: light-dark(var(--palette-mint), var(--palette-ink));
+  --color-on-accent: var(--palette-ink);
+  --color-link: light-dark(var(--palette-forest), var(--palette-mint));
+  --color-focus-ring: light-dark(var(--palette-forest), var(--palette-mint));
+
+  --color-success: light-dark(var(--palette-forest), var(--palette-mint));
+  --color-success-bg: light-dark(#e6faea, var(--palette-forest-900));
+  --color-error: light-dark(var(--palette-red-700), var(--palette-red-200));
+  --color-error-bg: light-dark(var(--palette-red-50), var(--palette-red-950));
+  --color-warning: light-dark(var(--palette-amber-700), var(--palette-amber-300));
+  --color-warning-bg: light-dark(var(--palette-amber-50), var(--palette-amber-950));
+
+  --color-backdrop: light-dark(rgb(44 42 41 / 60%), rgb(0 0 0 / 70%));
+  --shadow-sm: 0 1px 2px light-dark(rgb(44 42 41 / 8%), rgb(0 0 0 / 40%));
+  --shadow-md: 0 8px 24px light-dark(rgb(44 42 41 / 10%), rgb(0 0 0 / 45%));
+
+  /* Product illustrations sit on brand tiles that work in both schemes */
+  --tile-mint: var(--palette-mint);
+  --tile-sky: var(--palette-sky);
+  --tile-lime: var(--palette-lime);
+
+  /* Typography: light headings with tight tracking, as the brand manual */
+  --font-sans:
+    'Figtree Variable', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-size-xl: clamp(1.5rem, 1.25rem + 1.2vw, 2rem);
+  --font-size-2xl: clamp(2rem, 1.5rem + 2.5vw, 3rem);
+  --font-weight-light: 300;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-bold: 700;
+  --tracking-tight: -0.025em;
+  --line-height-tight: 1.1;
+  --line-height-body: 1.5;
+
+  /* Spacing (4px scale) and shapes: the brand's rounded square */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --page-max-width: 72rem;
+  --page-gutter: max(var(--space-4), env(safe-area-inset-left), env(safe-area-inset-right));
+  --tap-target: 2.75rem;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+  }
+}
