@@ -2,108 +2,345 @@
 
 [![CI](https://github.com/Saisho137/bill-payment-test/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Saisho137/bill-payment-test/actions/workflows/ci.yml)
 
-Mobile-first checkout demo: a product catalog where customers pay with a credit card through a third-party payment gateway sandbox, with stock, customers, transactions and deliveries handled by a NestJS API.
+Mobile-first checkout demo, **Kiosko**: a product catalog where customers pay with a credit card through a third-party payment gateway sandbox. A NestJS API handles stock, customers, transactions and deliveries.
 
-> Work in progress. The implementation plan lives in [`.claude/plans/implementation-plan.md`](.claude/plans/implementation-plan.md).
+- **Live demo:** _added when the infrastructure phase is deployed_
+- **API docs (Swagger):** `/api/docs` on the same host (locally: <http://localhost:3000/api/docs>)
+- **Test cards (sandbox):** `4242 4242 4242 4242` is approved and `4111 1111 1111 1111` is declined. Use any future expiry date and any 3-digit CVC; the sandbox refuses to tokenize any other number.
 
-## Stack
+## Contents
 
-- **Frontend:** React + Vite + TypeScript, Redux Toolkit (RTK Query), CSS Modules, Jest.
-- **Backend:** NestJS (hexagonal architecture, railway-oriented programming), Prisma, PostgreSQL, Jest.
-- **Infrastructure:** AWS (CloudFront, S3, EC2, RDS) with Terraform, GitHub Actions CI/CD.
+- [Architecture](#architecture)
+- [Payment flow](#payment-flow)
+- [Backend](#backend)
+- [Data model](#data-model)
+- [Frontend](#frontend)
+- [Security](#security)
+- [Testing and coverage](#testing-and-coverage)
+- [Getting started](#getting-started)
+- [CI/CD and conventions](#cicd-and-conventions)
+- [Trade-offs and known limitations](#trade-offs-and-known-limitations)
+
+## Architecture
+
+One NestJS monolith and one React SPA behind a single CloudFront distribution: same origin, no CORS, HTTPS everywhere the browser sees. There are no microservices and no message brokers. Asynchronous payment results are handled by polling plus an in-process reconciler.
+
+```mermaid
+flowchart LR
+  browser["Browser (React SPA)"]
+  subgraph aws["AWS (us-east-1)"]
+    cf["CloudFront<br/>security headers, SPA rewrite"]
+    s3[("S3 (private, OAC)<br/>static bundle")]
+    ec2["EC2 t3.micro<br/>Docker: NestJS API"]
+    rds[("RDS PostgreSQL<br/>private subnet")]
+  end
+  gw["Payment gateway (sandbox)"]
+
+  browser -- HTTPS --> cf
+  cf -- "default behavior" --> s3
+  cf -- "/api/* + X-Origin-Verify" --> ec2
+  ec2 --> rds
+  ec2 -- "HTTPS: charges, status (private key)" --> gw
+  browser -- "HTTPS: card tokenization (public key, JWE)" --> gw
+```
+
+| Layer          | Choice                                                                             | Why                                                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| SPA            | React 19, Vite, TypeScript, Redux Toolkit + RTK Query, React Router 7, CSS Modules | Flux store required. RTK Query keeps server state in the same store, so one snapshot restores the checkout after a refresh |
+| API            | NestJS 11, hexagonal architecture, railway-oriented programming (`neverthrow`)     | Framework-free domain and use cases; Nest is only the delivery mechanism and the DI container                              |
+| Database       | PostgreSQL 18 via Prisma 7 (driver adapter `pg`)                                   | Typed queries, migrations with raw SQL `CHECK` constraints, idempotent seed                                                |
+| Infrastructure | CloudFront, S3, EC2, RDS, SSM Parameter Store, Terraform                           | Smallest setup that stays in the free credits: no NAT gateway, load balancer or Redis                                      |
+| CI/CD          | GitHub Actions, Dependabot                                                         | CI on every PR, deploy on `main` with OIDC (no long-lived AWS keys)                                                        |
+
+## Payment flow
+
+The gateway confirms payments asynchronously and the sandbox cannot call a webhook. So the API creates the transaction as `PENDING` and charges the card outside the database transaction. Clients poll `GET /transactions/:id`, and a reconciler finishes any payment nobody polls.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant API as NestJS API
+  participant DB as PostgreSQL
+  participant GW as Payment gateway
+
+  B->>API: POST /customers
+  B->>API: GET /payment-gateway/tokenization-key
+  B->>GW: POST /tokens/cards (JWE-encrypted card)
+  GW-->>B: card token
+  B->>API: GET /checkout/quote, GET /payment-gateway/acceptance-tokens
+  B->>API: POST /transactions + Idempotency-Key
+  API->>API: claim key (in-memory), validate, rate limit
+  API->>DB: one DB transaction: reserve stock, transaction PENDING, delivery PENDING
+  API->>GW: charge (reference + integrity signature)
+  API-->>B: 201 PENDING
+  loop until final (backoff)
+    B->>API: GET /transactions/:id
+    API->>GW: status (only when due)
+    API->>DB: finalize: stock or release, delivery ASSIGNED or CANCELLED
+    API-->>B: status
+  end
+  Note over API,GW: Reconciler every 15 s: polls due PENDING payments, finds lost charges by reference, expires after 1 h
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> PENDING: stock reserved
+  PENDING --> APPROVED: stock moved, delivery ASSIGNED
+  PENDING --> DECLINED: reservation released, delivery CANCELLED
+  PENDING --> VOIDED
+  PENDING --> ERROR: gateway rejection or 1 h without an answer
+  APPROVED --> [*]
+  DECLINED --> [*]
+  VOIDED --> [*]
+  ERROR --> [*]
+```
+
+Resilience patterns:
+
+- **Idempotency key** (`Idempotency-Key`, a UUID v4 per checkout attempt, persisted by the browser before sending):
+  - The key is claimed synchronously in an in-memory cache, so a concurrent duplicate gets 409.
+  - A replay returns the same transaction without charging again (`Idempotent-Replayed: true`).
+  - The same key with a different payload gets 422.
+  - A `UNIQUE` column in PostgreSQL keeps the guarantee across restarts.
+- **Stock reservation:** a conditional `UPDATE … WHERE stock - reserved >= quantity`, so two buyers can never take the last unit. Finalization is a guarded `UPDATE … WHERE status = 'PENDING'`, so each payment is applied exactly once whoever finalizes it (poll, reconciler or retry).
+- **No double charges at the gateway:** our transaction id is the gateway reference, and the gateway refuses duplicates. A retried charge that hits a duplicate adopts the existing payment.
+- **Outbound calls:** per-attempt timeout, retries only on network errors, timeouts and 5xx, with exponential backoff and full jitter inside a time budget that stays below CloudFront's origin timeout. A circuit breaker fails fast while the gateway is down.
+- **Reconciler:** runs every 15 s with per-transaction backoff and jitter. It recovers charges whose response was lost (lookup by reference) and expires payments after 1 h.
+- **Card-testing guard:** default limits are 5 payment attempts per session every 10 minutes and 5 per customer email every 15 minutes (keyed by an HMAC of the email). A 429 carries `Retry-After` and `retryAfterSeconds`, and the UI says how long to wait. The demo deployment raises these limits so evaluators can repeat the flow.
+
+## Backend
+
+```text
+backend/src
+├── contexts/<context>/          products · customers · deliveries · transactions
+│   ├── domain/                  entities, value objects, errors, ports (pure TypeScript)
+│   ├── application/             use cases returning ResultAsync<T, DomainError>
+│   └── infrastructure/          Prisma repositories, HTTP gateway adapter, mappers
+├── entry-points/
+│   ├── api/                     controllers, DTOs, RFC 9457 problem+json, rate limiting, Swagger
+│   └── jobs/                    reconciler (@nestjs/schedule)
+└── shared/                      Result helpers, ports (clock, cache, ids…), resilience, security, logger
+```
+
+- **Hexagonal:** the domain and the use cases import neither Nest nor Prisma. Ports are interfaces bound to adapters with `Symbol` tokens and factories in each context module. `eslint-plugin-import-x` (`no-restricted-paths`) fails the build if a dependency points outwards.
+- **Railway-oriented programming:** every use case is one `ResultAsync` pipeline: success flows through `andThen`/`map`, and the first failure short-circuits. Domain errors carry a kind (`VALIDATION`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `UNAVAILABLE`, `UNEXPECTED`) and a stable `code`. Only the entry point translates them to HTTP (problem+json). Exceptions are reserved for bugs.
+
+```ts
+// CreateTransactionUseCase (simplified): the happy path reads top to bottom, failures skip ahead
+return this.validate(input) // stock, quote, customer, card, consent
+  .andThen((validated) => this.createPending(input, hash, validated)) // one DB transaction
+  .andThen((transaction) => this.submit(transaction, input)) // charge, outside the DB transaction
+  .orElse((error) =>
+    error instanceof DuplicateIdempotencyKeyError // another request stored the key first
+      ? this.replayFromDatabase(input.idempotencyKey, hash)
+      : errAsync(error)
+  );
+```
+
+API (`/api/v1`; the full contract with examples is in Swagger):
+
+| Method | Path                                                | Purpose                                                       |
+| ------ | --------------------------------------------------- | ------------------------------------------------------------- |
+| GET    | `/products`, `/products/:id`, `/products/:id/stock` | Catalog and units available (`stock - reserved`)              |
+| POST   | `/sessions`                                         | Anonymous signed session cookie (rate limiting)               |
+| GET    | `/checkout/quote?productId&quantity`                | Server-side amounts: product + base fee + delivery fee        |
+| GET    | `/payment-gateway/acceptance-tokens`                | Consent documents (single-use tokens)                         |
+| GET    | `/payment-gateway/tokenization-key`                 | Gateway RSA key relayed for browser-side JWE (cached 1 h)     |
+| POST   | `/customers`                                        | Find-or-create by email; always `201 { id }` (no enumeration) |
+| POST   | `/transactions` + `Idempotency-Key`                 | Pay: PENDING transaction, stock reserved, card token charged  |
+| GET    | `/transactions/:id`                                 | Status, refreshed from the gateway while PENDING              |
+| GET    | `/transactions` + `Idempotency-Key`                 | Recovery after a refresh in the middle of the payment         |
+| GET    | `/deliveries/:id`                                   | Delivery status: PENDING → ASSIGNED or CANCELLED              |
+| GET    | `/health`, `/health/ready`                          | Liveness, and readiness (database)                            |
+
+Docker: one multi-stage `Dockerfile` builds two images:
+
+- **`api` (default target):** production dependencies only. The Prisma CLI, TypeScript, npm/yarn/corepack and the other databases' query compilers are dropped: 378 MB on disk and 83 MB compressed, down from 807 MB and 173 MB.
+- **`migrator`:** a one-shot job that applies migrations and the idempotent seed before the new API starts.
+
+Both images run as a non-root user. The base image is pinned by digest. `docker compose --profile app up --build` runs both locally, with a read-only root filesystem, no Linux capabilities and `no-new-privileges`.
+
+## Data model
+
+Money is stored in integer cents. Amounts on a transaction are a snapshot taken when it was created. `CHECK` constraints (`stock >= 0`, `0 <= reserved <= stock`, positive amounts) live in the migration SQL.
+
+```mermaid
+erDiagram
+  PRODUCT ||--o{ TRANSACTION : "sold in"
+  CUSTOMER ||--o{ TRANSACTION : pays
+  CUSTOMER ||--o{ DELIVERY : receives
+  TRANSACTION ||--|| DELIVERY : ships
+  TRANSACTION ||--o{ TRANSACTION_STATUS_CHANGE : "audited by"
+
+  PRODUCT {
+    uuid id PK
+    string sku UK
+    string name
+    int price_in_cents
+    char currency
+    int stock
+    int reserved
+  }
+  CUSTOMER {
+    uuid id PK
+    string email UK "normalized"
+    string full_name
+    string phone
+    enum legal_id_type "CC CE NIT PP TI"
+    string legal_id
+  }
+  TRANSACTION {
+    uuid id PK
+    int number UK "shown to the customer"
+    string reference UK "sent to the gateway"
+    uuid idempotency_key UK
+    char request_hash "SHA-256 of the payload"
+    uuid customer_id FK
+    uuid product_id FK
+    int quantity
+    int total_in_cents "plus unit, product, base and delivery amounts"
+    enum status "PENDING APPROVED DECLINED VOIDED ERROR"
+    string gateway_transaction_id UK
+    enum card_brand
+    char card_last_four
+    int installments
+    timestamptz next_sync_at "reconciler schedule"
+  }
+  DELIVERY {
+    uuid id PK
+    uuid transaction_id FK, UK
+    uuid customer_id FK
+    string address_line
+    string city
+    string region
+    enum status "PENDING ASSIGNED CANCELLED"
+  }
+  TRANSACTION_STATUS_CHANGE {
+    uuid id PK
+    uuid transaction_id FK
+    enum from_status
+    enum to_status
+    enum source "API SYNC RECONCILER"
+  }
+```
+
+The seed has six products, including one sold out and one with a single unit, so the stock rules show up in the UI. It is idempotent (upsert by SKU) and never resets stock on redeploys.
+
+## Frontend
+
+```text
+frontend/src
+├── domain/          pure rules: money, card (Luhn, brand, expiry), checkout validation, Colombian data
+├── application/     Redux slices, thunks, persistence listener, hooks
+├── infrastructure/  RTK Query API, gateway card tokenizer (JWE), safe storage, env
+├── presentation/    pages and business components (molecules, organisms, templates)
+├── shared/ui/       generic design system (Atomic Design: atoms, molecules, organisms)
+└── styles/          tokens (palette → semantic light/dark), reset, globals
+```
+
+Checkout flow:
+
+1. **Product page** (`/`): price, units available and quantity (1 to min(stock, 5)).
+2. **Card and delivery** (`/checkout/:productId/details`, a native `<dialog>` over the catalog):
+   - Fields are validated in the browser: Luhn, Visa/Mastercard detection with logos, expiry, Colombian phone and ID documents.
+   - The customer is registered and the card is tokenized **directly with the gateway**, encrypted with the gateway's RSA key (JWE, `RSA-OAEP-256` + `A256GCM`).
+   - The card number and CVC never reach our API and are never stored.
+3. **Summary** (`/checkout/:productId/summary`, a bottom-sheet backdrop): server-side quote, delivery and card recap, and the two mandatory consents.
+4. **Status** (`/checkout/status/:id`): polling with backoff until the payment is final.
+5. **Back to the product page**: automatic after an approval (with a "stay here" option). The catalog is refetched, so the new stock shows.
+
+Refresh resilience:
+
+- The checkout lives in Redux and is saved after every action.
+- Progress and the idempotency key go to `localStorage`, which tabs share, so a second tab cannot pay twice.
+- Personal data and the card token go to `sessionStorage` with a 15-minute expiry.
+- A refresh restores any step. A refresh in the middle of the payment asks the API for the transaction registered under the idempotency key, and retries safely if it never arrived.
+
+UI:
+
+- **Mobile first:** the reference is the iPhone SE (375×667 CSS px), with breakpoints at 600 and 960 px. Layout uses `dvh` units and safe-area insets and honors `prefers-reduced-motion`. Focus is shown with `:focus-visible`.
+- **Light and dark themes** come from the same semantic tokens with `light-dark()`. `color-scheme` follows the system, and a header toggle can pin a theme with no flash on load and no inline script.
+- **Product cards** align their regions across a row with CSS subgrid.
+- **Images:** SVG illustrations of about 1 KB each with explicit dimensions, `fetchpriority="high"` on the first and lazy loading for the rest.
+- **Accessibility:** native controls, labelled fields with `aria-invalid`/`aria-describedby` errors, `autocomplete` tokens and the matching `inputmode`.
+
+## Security
+
+How the OWASP Top 10 and common web-security findings are addressed:
+
+| Area                    | Controls                                                                                                                                                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Card data (PCI scope)   | Browser-side tokenization (JWE). The API only sees the gateway token, brand and last four. The integrity signature and the private key exist only in the backend. The E2E suite asserts that no request to our API contains the card number.                                                  |
+| Broken access control   | No user accounts by design. Transactions and deliveries are reachable only through unguessable UUIDs. `POST /customers` answers the same way whether or not an email exists, and customers cannot be read by id.                                                                              |
+| Origin protection       | The first middleware requires the `X-Origin-Verify` secret that only CloudFront sends, compared in constant time. Docs, unknown routes and health checks are all behind it. The instance's security group only admits CloudFront's origin-facing ranges.                                      |
+| Injection and input     | Prisma and tagged-template SQL only. DTO whitelist with `forbidNonWhitelisted` and maximum lengths. 10 kB body limit. UUID pipes. Express 5's simple query parser (no nested objects or prototype pollution). Gateway answers are parsed with zod, and consent links must be `https` URLs.    |
+| Security headers (API)  | Helmet: CSP `default-src 'none'` (relaxed only for Swagger UI), HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP, no `X-Powered-By`, and `Cache-Control: no-store` on every response.                                                                      |
+| Security headers (SPA)  | One CSP (`frontend/security-headers.json`: `script-src 'self'`, no inline code, `connect-src` limited to the API and the gateway, `frame-ancestors 'none'`) plus `Permissions-Policy`. CloudFront serves it, and the E2E suite runs under it and fails on any violation.                      |
+| Sessions and abuse      | An HMAC-signed anonymous session cookie (`__Host-` prefix, `HttpOnly`, `Secure`, `SameSite=Strict`). Layered in-memory rate limits per IP, per session, on session creation, on payments and per email, with bounded counter storage.                                                         |
+| Denial of service       | Server timeouts (request 30 s, headers 15 s), a bounded database pool with statement timeouts, outbound time budgets and a circuit breaker.                                                                                                                                                   |
+| Sensitive data exposure | One sanitizer for logs and error details redacts PII, secrets, card numbers and connection strings. RFC 9457 errors never include stack traces or internals. The idempotency key travels in a header, never in URLs.                                                                          |
+| Configuration           | Environment validated with zod at startup. Production requires both secrets and rejects CORS origins and non-https gateway URLs.                                                                                                                                                              |
+| Supply chain            | Exact versions, lockfiles with `npm ci`, `min-release-age=2` days, install scripts allow-listed (`strict-allow-scripts`), `npm audit --omit=dev` in CI. Actions and the Docker base image are pinned by SHA/digest. Dependabot runs with a cooldown, and secret scanning has push protection. |
+| Containers              | Non-root user, no package manager in the API image, read-only root filesystem, all capabilities dropped, `no-new-privileges`, and secrets from SSM Parameter Store at deploy time.                                                                                                            |
+
+## Testing and coverage
+
+| Suite                         | Tool                      | Tests | Statements | Branches | Functions | Lines  |
+| ----------------------------- | ------------------------- | ----- | ---------- | -------- | --------- | ------ |
+| Backend (unit + HTTP e2e)     | Jest 30 + Supertest       | 326   | 96.12%     | 98.89%   | 95.33%    | 96.12% |
+| Frontend (unit + integration) | Jest 30 + Testing Library | 183   | 99.86%     | 97.64%   | 98.00%    | 99.86% |
+
+The coverage threshold is enforced at 85/85/85/80 in both apps. CI publishes the coverage summary of every run.
+
+- **Backend:** use cases run against in-memory fakes of every port (repositories, gateway, clock). The HTTP e2e tests boot the real `AppModule` and pipeline (pipes, filters, guards, rate limits, headers) with the outbound ports replaced. Adapters are tested with gateway-shaped answers stubbed at `fetch`, modelled on the sandbox.
+- **Frontend:** Testing Library drives the real store and router; the API and the gateway are mocked at `fetch`. The suite covers the five steps, refresh recovery at every step and error states.
+- **E2E smoke** (Playwright):
+  - Runs the production bundle under the production CSP in five projects: iPhone SE (WebKit), Pixel 7 (Chromium), and desktop Chrome, Firefox and Safari.
+  - A stateful fake backend covers an approved purchase with the stock update, a declined payment after a reload, and a sold-out product.
+  - Run it with `cd frontend && npm run test:e2e`.
 
 ## Getting started
 
-Requirements: Node 24 and npm 11 (pinned in `package.json` via `devEngines` and Volta) and Docker.
+Requirements: Node 24 and npm 11 (pinned with `devEngines` and Volta) and Docker.
 
 ```bash
-npm install            # root tooling: Prettier, commitlint, husky hooks
-docker compose up -d   # local PostgreSQL
-```
+npm install                      # root tooling: Prettier, commitlint, husky hooks
+docker compose up -d             # PostgreSQL 18 on localhost:5433
 
-### Backend (`backend/`)
-
-```bash
 cd backend
-cp .env.example .env   # local settings (PostgreSQL from docker compose on port 5433)
+cp .env.example .env             # fill in the sandbox keys from the brief
 npm install
-npm run db:migrate     # apply migrations
+npm run db:migrate               # apply migrations
 npm run build && npm run db:seed
-npm run start:dev      # http://localhost:3000/api/v1/products · Swagger: http://localhost:3000/api/docs
-npm run test:cov       # unit + e2e (HTTP) tests with coverage
-```
+npm run start:dev                # http://localhost:3000/api/v1/products · Swagger at /api/docs
 
-NestJS 11 (CommonJS) with Prisma 7. Hexagonal layout: `src/contexts/<context>/{domain,application,infrastructure}` (framework-free domain and use cases returning `Result`s), `src/entry-points/api` (controllers, RFC 9457 errors) and `src/shared`. ESLint enforces that dependencies only point inwards.
-
-API (`/api/v1`, full contract in Swagger at `/api/docs`):
-
-| Method     | Path                                                 | Purpose                                                                        |
-| ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
-| GET        | `/products`, `/products/:id`, `/products/:id/stock`  | Catalog and units available                                                    |
-| POST       | `/sessions`                                          | Anonymous session cookie (rate limiting)                                       |
-| GET        | `/checkout/quote?productId&quantity`                 | Summary: product amount + base fee + delivery fee                              |
-| GET        | `/payment-gateway/acceptance-tokens`                 | Consent documents to accept before paying                                      |
-| POST / GET | `/customers`, `/customers/:id`                       | Find-or-create by email; personal data masked                                  |
-| POST       | `/transactions` (header `Idempotency-Key`)           | Pay: PENDING transaction, stock reserved, card token charged                   |
-| GET        | `/transactions/:id`, `/transactions?idempotencyKey=` | Status (refreshed from the gateway while PENDING) and recovery after a refresh |
-| GET        | `/deliveries/:id`                                    | Delivery status: PENDING → ASSIGNED (paid) or CANCELLED                        |
-
-Payment flow and resilience:
-
-- **Stock reservation**: creating the transaction reserves the units with a conditional `UPDATE` (two buyers can never take the last unit); the approval moves them out of stock, any other outcome releases them. Delivery and status history change in the same database transaction.
-- **Idempotency** (`Idempotency-Key`, UUID v4 per checkout attempt): the key is claimed synchronously in an in-memory cache (concurrent duplicates get 409), replays return the same transaction without charging again (`Idempotent-Replayed: true`), a different payload with the same key gets 422, and a unique column in PostgreSQL keeps the guarantee across restarts.
-- **Double-charge protection at the gateway**: our transaction id is the gateway reference, which the gateway refuses to reuse; a retried charge that hits a duplicate adopts the existing one.
-- **Outbound calls**: per-attempt timeouts, retries with exponential backoff and full jitter within a time budget (below CloudFront's origin timeout) and a circuit breaker that fails fast while the gateway is down.
-- **Asynchronous result**: clients poll `GET /transactions/:id` (lazy sync); an in-process reconciler (every 15 s, exponential backoff with jitter per transaction) finishes payments nobody polls, recovers charges whose response was lost (lookup by reference) and expires them after one hour.
-- **Card testing guard**: few payment attempts per session (default 5 every 10 minutes) and per customer email (default 5 every 15 minutes, keyed by an HMAC of the email). A 429 answer carries `Retry-After` and `retryAfterSeconds`, and the UI tells the customer how long to wait. The limits are environment variables (`RATE_LIMIT_PAYMENT_PER_10_MINUTES`, `RATE_LIMIT_PAYMENT_PER_EMAIL_15_MINUTES`): the demo deployment raises them so evaluators can repeat the flow; a real store would keep them low.
-- Card data never reaches the backend (tokenized in the browser). Consent tokens are single-use and fetched per checkout.
-
-Sandbox test cards: `4242 4242 4242 4242` → approved, `4111 1111 1111 1111` → declined (any future expiry date, any 3-digit CVC). The sandbox refuses to tokenize any other number.
-
-Cross-cutting safeguards:
-
-- **Sensitive data sanitizer** (`src/shared/security/sensitive-data.ts`): every log entry and error detail goes through it. It redacts PII and secrets by key, scrubs free text (emails, card numbers, bearer tokens, gateway keys, connection strings) and drops stack traces outside local development.
-- **Layered rate limiting**, in memory: a generous per-IP flood guard, a per-session limit keyed by an anonymous signed session (`POST /api/v1/sessions` sets an `HttpOnly`, `SameSite=Strict` cookie) and a strict per-IP limit on minting sessions, so rotating tokens does not bypass it. Keys are HMAC fingerprints and the counter store has a hard size bound. 429 responses are problem+json with `Retry-After`.
-
-### Frontend (`frontend/`)
-
-```bash
-cd frontend
+cd ../frontend
+cp .env.example .env.local       # sandbox gateway URL and public key
 npm install
-npm run dev            # http://localhost:5173 (proxies /api to the backend on :3000)
-npm run test:cov       # Jest + Testing Library with coverage
+npm run dev                      # http://localhost:5173 (proxies /api to :3000)
 ```
 
-React 19 + Vite SPA with Redux Toolkit (RTK Query for server state, slices for the checkout flow) and native CSS Modules. Clean Architecture folders: `domain` (pure rules: quantities, money), `application` (store slices, hooks, theme), `infrastructure` (API, storage), `presentation` (pages and business components: molecules, organisms, templates) and `shared/ui` (generic Atomic Design system: atoms, molecules). ESLint enforces the layer boundaries.
+Useful scripts (in each app): `npm run test:cov`, `npm run lint`, `npm run typecheck`, `npm run build`. The frontend also has `npm run test:e2e` (`npx playwright install` the first time). To run the production images locally (migrator, then the API on port 3001): `docker compose --profile app up --build`.
 
-UI notes:
+## CI/CD and conventions
 
-- Mobile first (reference: iPhone SE, 375×667 CSS px), fluid type, `dvh` and safe-area insets, `prefers-reduced-motion`.
-- Light and dark themes from the same semantic tokens: each token resolves per scheme with `light-dark()`; `color-scheme` follows the system, and a header toggle can pin it (no flash on load, no inline scripts).
-- Product images are small SVG illustrations (≈1 KB each, sharp at any density) with explicit dimensions, `fetchpriority="high"` on the first and lazy loading for the rest; cards align their regions across a row with CSS subgrid.
+- **CI** (`.github/workflows/ci.yml`, on every PR and on `main`):
+  - Conventional commit check and brand guard.
+  - Per app: `npm audit`, lint, typecheck, tests with coverage and build.
+  - Both Docker images are built.
+  - The five-browser E2E smoke suite runs.
+- **Branch protection on `main`:** pull requests only, required checks, linear history. Each feature or phase is one branch and one PR.
+- **Hooks:** `pre-commit` runs only the brand guard, `commit-msg` runs commitlint, and `pre-push` runs `npm run prepush` (Prettier, brand guard, then per app lint with autofix, typecheck, tests with coverage and build). CI therefore does not re-check formatting.
+- **Dependabot:** weekly updates with a 2-day cooldown, grouped per ecosystem. Majors younger than six months are adopted deliberately, not by the bot.
 
-### Checkout flow (frontend)
+## Trade-offs and known limitations
 
-1. **Product page** (`/`): stock, price and quantity; "Pagar con tarjeta de crédito" starts the checkout.
-2. **Card and delivery** (`/checkout/:productId/details`, native `<dialog>` over the catalog): customer, delivery and card data validated in the browser (Luhn, Visa/Mastercard detection with logos, expiry, Colombian phone and documents). The customer is registered and the card is **tokenized directly with the gateway**: the card number and CVC never reach our backend, and the payload is encrypted with the gateway's RSA key (JWE, `RSA-OAEP-256` + `A256GCM`) relayed by our API, because the gateway does not let browsers read it.
-3. **Summary** (`/checkout/:productId/summary`, bottom-sheet backdrop over the catalog): server-side quote (product amount, base fee, delivery fee), delivery and card recap, and the two mandatory consents (single-use tokens, fetched fresh every time).
-4. **Status** (`/checkout/status/:id`): polling with backoff until the payment is final.
-5. **Back to the product page**: automatic after an approval (with a "stay here" option), refetching the catalog so the new stock shows.
+Deliberate choices to keep the demo small and inside the AWS free credits:
 
-Resilience: the checkout lives in Redux and is persisted after every action. Progress and the idempotency key go to `localStorage`, shared by tabs so a second tab cannot pay twice. Personal data and the card token go to `sessionStorage`, with expiry; the card number and CVC are never stored. A refresh restores any step. A refresh in the middle of the payment asks the API for the transaction registered under the idempotency key, and retries safely if it never arrived.
-
-Local configuration (`frontend/.env.local`, ignored by git): `VITE_PAYMENT_GATEWAY_URL` and `VITE_PAYMENT_GATEWAY_PUBLIC_KEY` (sandbox values from the brief).
-
-### Repository conventions
-
-- [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint (`commit-msg` hook and CI).
-- One branch and one pull request per feature; `main` only receives merged PRs.
-- `pre-commit` only runs the brand guard. `pre-push` runs `npm run prepush` once per push: Prettier (`format:fix`), the brand guard and, per app, ESLint with autofix, typecheck, tests with coverage and build. If it changes any file the push stops so the fixes get committed. CI therefore checks lint, types, tests and build, not formatting.
-- Brand guard: `scripts/brand-guard.sh` blocks a forbidden term in tracked files and commit messages. The term is read from the `BRAND_GUARD_PATTERN` secret in CI or from the gitignored `.brand-guard.local` file locally.
-
-## Known limitations
-
-These are deliberate trade-offs to keep the demo inside the AWS free credits with minimal infrastructure:
-
-- **No end-to-end encryption between CloudFront and the API instance.** Browsers talk HTTPS to CloudFront, but CloudFront reaches the EC2 origin over plain HTTP. TLS on that leg needs a certificate for a domain we own (one cannot be issued for the instance's `amazonaws.com` hostname), plus a load balancer or a certificate on the instance. Mitigations: the card number never reaches our backend (it is tokenized in the browser), the instance only accepts traffic from CloudFront's origin-facing IP ranges, and every request must carry the shared `X-Origin-Verify` secret. A real deployment would add a custom domain with an ACM certificate (or an ALB/API Gateway with TLS to the origin).
-- **In-memory state instead of Redis.** Caches and rate-limit counters live in the API process memory. ElastiCache/Redis would exceed the infrastructure budget; with a single instance the behaviour is consistent, and scaling out would only require swapping the storage adapter.
+- **No TLS between CloudFront and the API instance.** Browsers use HTTPS to CloudFront, but CloudFront reaches EC2 over plain HTTP. TLS on that leg needs a certificate for a domain we own (none can be issued for the instance's `amazonaws.com` hostname), plus a load balancer or a certificate on the instance. Mitigations: card numbers never reach the backend, the instance only accepts CloudFront's origin-facing ranges, and every request must carry the `X-Origin-Verify` secret. A real deployment would add a custom domain with an ACM certificate.
+- **In-memory state instead of Redis.** The idempotency cache, the cached gateway key and the rate-limit counters live in the API process. With a single instance the behaviour is consistent, and the database's unique key keeps idempotency safe across restarts. Scaling out would only swap the cache and rate-limit adapters for Redis/ElastiCache, which would exceed the budget here.
+- **No WAF.** Rate limiting is done in the application. A WAF rate-based rule at the edge would survive deploys and scale-out, at extra cost.
+- **Card token in `sessionStorage`.** It keeps a refresh on the summary step from asking for the card again. The token is single-use, expires in 15 minutes and is cleared when the checkout ends. Keeping it only in memory would force re-entering the card after every reload.
+- **Browser autofill stays on** for personal and card fields (`autocomplete` tokens). Disabling it hurts accessibility and conversion, and browsers ignore `autocomplete="off"` on card fields anyway.
+- **No webhook.** The sandbox account is shared and cannot register a callback URL, so payments are confirmed by polling plus the reconciler. A payment the gateway never resolves expires as `ERROR` after one hour and its reservation is released.
