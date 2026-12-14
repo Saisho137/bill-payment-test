@@ -2,21 +2,44 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 
 import { StoreLayout } from '@/presentation/components/templates/StoreLayout';
 import { CatalogPage } from '@/presentation/pages/CatalogPage';
-import { CheckoutDetailsPage } from '@/presentation/pages/CheckoutDetailsPage';
-import { CheckoutSummaryPage } from '@/presentation/pages/CheckoutSummaryPage';
-import { NotFoundPage } from '@/presentation/pages/NotFoundPage';
-import { TransactionStatusPage } from '@/presentation/pages/TransactionStatusPage';
 
-/** The 5 steps: product page → card/delivery → summary → status → product page */
+/**
+ * The 5 steps: product page → card/delivery → summary → status → product page.
+ * Only the catalog is needed for the first paint; the checkout steps are separate chunks,
+ * fetched when the customer starts paying.
+ */
 export const routes: RouteObject[] = [
   {
     element: <StoreLayout />,
+    // Opening a checkout URL directly waits for its chunk: show the frame meanwhile, not a blank page
+    hydrateFallbackElement: <StoreLayout />,
     children: [
       { index: true, element: <CatalogPage /> },
-      { path: 'checkout/:productId/details', element: <CheckoutDetailsPage /> },
-      { path: 'checkout/:productId/summary', element: <CheckoutSummaryPage /> },
-      { path: 'checkout/status/:transactionId', element: <TransactionStatusPage /> },
-      { path: '*', element: <NotFoundPage /> }
+      {
+        path: 'checkout/:productId/details',
+        lazy: async () => ({
+          Component: (await import('@/presentation/pages/CheckoutDetailsPage')).CheckoutDetailsPage
+        })
+      },
+      {
+        path: 'checkout/:productId/summary',
+        lazy: async () => ({
+          Component: (await import('@/presentation/pages/CheckoutSummaryPage')).CheckoutSummaryPage
+        })
+      },
+      {
+        path: 'checkout/status/:transactionId',
+        lazy: async () => ({
+          Component: (await import('@/presentation/pages/TransactionStatusPage'))
+            .TransactionStatusPage
+        })
+      },
+      {
+        path: '*',
+        lazy: async () => ({
+          Component: (await import('@/presentation/pages/NotFoundPage')).NotFoundPage
+        })
+      }
     ]
   }
 ];
