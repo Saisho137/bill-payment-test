@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty } from '@nestjs/swagger';
 
 import { type Delivery, DELIVERY_STATUSES } from '../../../../contexts/deliveries/domain/delivery';
 
@@ -19,11 +19,11 @@ export class DeliveryResponse {
   @ApiProperty({ example: 'Antioquia' })
   readonly region!: string;
 
-  @ApiPropertyOptional({ example: 'Ana P.' })
+  @ApiProperty({ example: 'Ana P.' })
   readonly recipient!: string;
 
   static from(delivery: Delivery): DeliveryResponse {
-    const [first = '', last = ''] = delivery.address.recipientName.split(' ');
+    const [first = '', last = ''] = delivery.address.recipientName.trim().split(/\s+/);
     return {
       id: delivery.id,
       transactionId: delivery.transactionId,

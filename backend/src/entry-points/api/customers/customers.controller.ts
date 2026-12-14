@@ -1,5 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiCreatedResponse,
   ApiOperation,
   ApiTags,
@@ -27,6 +28,7 @@ export class CustomersController {
       'either way (201 with the id only), so it does not reveal whether an email is registered.'
   })
   @ApiCreatedResponse({ type: RegisteredCustomerResponse })
+  @ApiBadRequestResponse({ type: ApiProblemResponse })
   @ApiUnprocessableEntityResponse({ type: ApiProblemResponse })
   async register(@Body() body: RegisterCustomerRequest): Promise<RegisteredCustomerResponse> {
     const { customer } = await resolveResult(this.registerCustomer.execute(body));
