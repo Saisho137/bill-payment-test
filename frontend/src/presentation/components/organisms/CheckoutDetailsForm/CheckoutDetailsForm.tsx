@@ -64,6 +64,23 @@ export function CheckoutDetailsForm({
   const [installments, setInstallments] = useState(initialInstallments);
   const brand = detectBrand(cardNumber);
 
+  // Errors belong to the last submit: once a field is edited its stale message is hidden
+  const [edited, setEdited] = useState<{ source: FieldErrors; fields: ReadonlySet<string> }>({
+    source: errors,
+    fields: new Set()
+  });
+  if (edited.source !== errors) {
+    setEdited({ source: errors, fields: new Set() });
+  }
+  const errorFor = (field: string): string | undefined =>
+    edited.source === errors && edited.fields.has(field) ? undefined : errors[field];
+  const touch = (field: string) =>
+    setEdited((current) =>
+      current.fields.has(field)
+        ? current
+        : { source: current.source, fields: new Set(current.fields).add(field) }
+    );
+
   const updateCustomer = (field: keyof CustomerDetails) => (value: string) =>
     setCustomer((current) => ({ ...current, [field]: value }));
   const updateDelivery = (field: keyof DeliveryDetails) => (value: string) =>
@@ -88,15 +105,21 @@ export function CheckoutDetailsForm({
           autoComplete='email'
           inputMode='email'
           value={customer.email}
-          onChange={(event) => updateCustomer('email')(event.target.value)}
-          error={errors['email']}
+          onChange={(event) => {
+            touch('email');
+            updateCustomer('email')(event.target.value);
+          }}
+          error={errorFor('email')}
         />
         <TextField
           label='Nombre completo'
           autoComplete='name'
           value={customer.fullName}
-          onChange={(event) => updateCustomer('fullName')(event.target.value)}
-          error={errors['fullName']}
+          onChange={(event) => {
+            touch('fullName');
+            updateCustomer('fullName')(event.target.value);
+          }}
+          error={errorFor('fullName')}
         />
         <TextField
           label='Celular'
@@ -105,8 +128,11 @@ export function CheckoutDetailsForm({
           inputMode='tel'
           placeholder='300 123 4567'
           value={customer.phone}
-          onChange={(event) => updateCustomer('phone')(event.target.value)}
-          error={errors['phone']}
+          onChange={(event) => {
+            touch('phone');
+            updateCustomer('phone')(event.target.value);
+          }}
+          error={errorFor('phone')}
         />
         <div className={styles.row}>
           <SelectField
@@ -124,8 +150,11 @@ export function CheckoutDetailsForm({
             label='Número de documento'
             autoComplete='off'
             value={customer.legalId}
-            onChange={(event) => updateCustomer('legalId')(event.target.value)}
-            error={errors['legalId']}
+            onChange={(event) => {
+              touch('legalId');
+              updateCustomer('legalId')(event.target.value);
+            }}
+            error={errorFor('legalId')}
           />
         </div>
       </fieldset>
@@ -137,16 +166,22 @@ export function CheckoutDetailsForm({
           autoComplete='street-address'
           placeholder='Calle 10 # 43-12, apto 501'
           value={delivery.addressLine}
-          onChange={(event) => updateDelivery('addressLine')(event.target.value)}
-          error={errors['addressLine']}
+          onChange={(event) => {
+            touch('addressLine');
+            updateDelivery('addressLine')(event.target.value);
+          }}
+          error={errorFor('addressLine')}
         />
         <div className={styles.row}>
           <TextField
             label='Ciudad'
             autoComplete='address-level2'
             value={delivery.city}
-            onChange={(event) => updateDelivery('city')(event.target.value)}
-            error={errors['city']}
+            onChange={(event) => {
+              touch('city');
+              updateDelivery('city')(event.target.value);
+            }}
+            error={errorFor('city')}
           />
           <SelectField
             label='Departamento'
@@ -154,8 +189,11 @@ export function CheckoutDetailsForm({
             placeholder='Elige uno'
             options={REGIONS.map((region) => ({ value: region, label: region }))}
             value={delivery.region}
-            onChange={(event) => updateDelivery('region')(event.target.value)}
-            error={errors['region']}
+            onChange={(event) => {
+              touch('region');
+              updateDelivery('region')(event.target.value);
+            }}
+            error={errorFor('region')}
           />
         </div>
         <TextField
@@ -164,8 +202,11 @@ export function CheckoutDetailsForm({
           inputMode='numeric'
           maxLength={6}
           value={delivery.postalCode}
-          onChange={(event) => updateDelivery('postalCode')(event.target.value)}
-          error={errors['postalCode']}
+          onChange={(event) => {
+            touch('postalCode');
+            updateDelivery('postalCode')(event.target.value);
+          }}
+          error={errorFor('postalCode')}
         />
       </fieldset>
 
@@ -179,16 +220,22 @@ export function CheckoutDetailsForm({
           hint='Aceptamos Visa y Mastercard'
           maxLength={maxCardLength(brand) + 4}
           value={cardNumber}
-          onChange={(event) => setCardNumber(formatCardNumber(event.target.value))}
-          error={errors['cardNumber']}
+          onChange={(event) => {
+            touch('cardNumber');
+            setCardNumber(formatCardNumber(event.target.value));
+          }}
+          error={errorFor('cardNumber')}
           adornment={brand ? <CardBrandLogo brand={brand} /> : null}
         />
         <TextField
           label='Nombre en la tarjeta'
           autoComplete='cc-name'
           value={holder}
-          onChange={(event) => setHolder(event.target.value)}
-          error={errors['cardHolder']}
+          onChange={(event) => {
+            touch('cardHolder');
+            setHolder(event.target.value);
+          }}
+          error={errorFor('cardHolder')}
         />
         <div className={styles.row}>
           <TextField
@@ -198,8 +245,11 @@ export function CheckoutDetailsForm({
             placeholder='MM/AA'
             maxLength={5}
             value={expiry}
-            onChange={(event) => setExpiry(formatExpiry(event.target.value))}
-            error={errors['cardExpiry']}
+            onChange={(event) => {
+              touch('cardExpiry');
+              setExpiry(formatExpiry(event.target.value));
+            }}
+            error={errorFor('cardExpiry')}
           />
           <TextField
             label='Código de seguridad'
@@ -208,8 +258,11 @@ export function CheckoutDetailsForm({
             placeholder='CVC'
             maxLength={3}
             value={cvc}
-            onChange={(event) => setCvc(event.target.value.replace(/\D/g, ''))}
-            error={errors['cardCvc']}
+            onChange={(event) => {
+              touch('cardCvc');
+              setCvc(event.target.value.replace(/\D/g, ''));
+            }}
+            error={errorFor('cardCvc')}
           />
         </div>
         <SelectField

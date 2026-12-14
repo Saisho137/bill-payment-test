@@ -109,4 +109,31 @@ describe('CheckoutDetailsForm', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Revisa los campos');
     expect(screen.getByRole('button', { name: /Continuar al resumen/ })).toBeDisabled();
   });
+
+  it('hides a field error once that field is edited, until the next submit', async () => {
+    const onSubmit = jest.fn();
+    const user = userEvent.setup();
+    const props = {
+      initialCustomer: null,
+      initialDelivery: null,
+      submitting: false,
+      formError: 'Revisa los campos marcados.',
+      onSubmit
+    };
+    const { rerender } = render(
+      <CheckoutDetailsForm
+        {...props}
+        errors={{ cardNumber: 'Revisa el número', email: 'Escribe un correo válido' }}
+      />
+    );
+
+    await user.type(screen.getByLabelText('Número de la tarjeta'), '4242424242424242');
+
+    expect(screen.queryByText('Revisa el número')).not.toBeInTheDocument();
+    expect(screen.getByText('Escribe un correo válido')).toBeInTheDocument();
+
+    // A new submit result shows its errors again, even for fields edited before
+    rerender(<CheckoutDetailsForm {...props} errors={{ cardNumber: 'Revisa el número' }} />);
+    expect(screen.getByText('Revisa el número')).toBeInTheDocument();
+  });
 });
