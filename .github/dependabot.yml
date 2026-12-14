@@ -92,6 +92,20 @@ updates:
       - dependency-name: node
         update-types: [version-update:semver-major]
 
+  # Terraform providers are pinned exactly (lock files carry linux_amd64 + darwin_arm64 hashes)
+  - package-ecosystem: terraform
+    directories: [/infra, /infra/bootstrap]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      providers:
+        patterns: ['*']
+
   # Actions are pinned by SHA (with the tag as a comment): Dependabot bumps both
   - package-ecosystem: github-actions
     directory: /
