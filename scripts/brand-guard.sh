@@ -27,6 +27,12 @@ if [ "$#" -gt 0 ]; then
   exit 0
 fi
 
+# File names (git grep only reads contents)
+if git ls-files --cached | grep -i -E "$pattern"; then
+  echo "brand-guard: the file names above contain a forbidden term" >&2
+  exit 1
+fi
+
 # Tracked + staged files (index), never the ignored local material.
 # git grep exits 0 on a match, 1 on no match, >1 on error (an error must fail too)
 status=0
