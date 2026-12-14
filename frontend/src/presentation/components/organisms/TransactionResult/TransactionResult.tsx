@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 
 import type { Transaction } from '@/domain/checkout/transaction';
 import { formatMoney } from '@/domain/money/money';
@@ -25,10 +25,12 @@ export function TransactionResult({
   slow = false,
   actions
 }: TransactionResultProps) {
+  // Unique per instance: a fixed id would collide if two results were ever on the page
+  const titleId = useId();
   const copy = STATUS_COPY[transaction.status];
   const money = (cents: number) => formatMoney(cents, transaction.currency);
   return (
-    <article className={styles.result} data-tone={copy.tone} aria-labelledby='result-title'>
+    <article className={styles.result} data-tone={copy.tone} aria-labelledby={titleId}>
       <div className={styles.badge}>
         {copy.tone === 'pending' ? (
           <Spinner label='Procesando el pago' />
@@ -36,7 +38,7 @@ export function TransactionResult({
           <Icon name={copy.tone === 'success' ? 'check' : 'alert'} size={32} />
         )}
       </div>
-      <h1 id='result-title' className={styles.title}>
+      <h1 id={titleId} className={styles.title}>
         {copy.title}
       </h1>
       <p className={styles.description} role='status'>

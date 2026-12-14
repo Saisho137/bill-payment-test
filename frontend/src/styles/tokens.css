@@ -8,19 +8,22 @@
   /* 1. Palette */
   --palette-ink: #2c2a29;
   --palette-ink-900: #1b1a19;
+  --palette-ink-950: #141312;
   --palette-ink-800: #252322;
-  --palette-ink-700: #2f2d2c;
   --palette-ink-600: #3d3a38;
+  --palette-ink-500: #454240;
   --palette-stone-500: #5e5a57;
   --palette-stone-300: #b5b1ae;
   --palette-stone-200: #e4e2df;
+  --palette-stone-100: #f1f0ee;
+  --palette-stone-50: #f4f4f2;
   --palette-paper: #fafafa;
   --palette-white: #ffffff;
   --palette-mint: #b0f2ae;
+  --palette-mint-200: #c6f7c4;
+  --palette-mint-50: #e6faea;
   --palette-forest: #00825a;
   --palette-forest-900: #0f3327;
-  --palette-sky: #99d1fc;
-  --palette-lime: #dfff61;
   --palette-red-700: #b42318;
   --palette-red-200: #fda29b;
   --palette-red-50: #fef3f2;
@@ -29,6 +32,9 @@
   --palette-amber-300: #fec84b;
   --palette-amber-50: #fef0c7;
   --palette-amber-950: #3a2a06;
+  /* Card network brand colors: fixed by the networks, identical in both schemes */
+  --palette-visa-blue: #1a1f71;
+  --palette-black-8: rgb(0 0 0 / 8%);
 
   /* Follows the system by default; theme-init.js / the toggle pin it through the meta tag */
   color-scheme: light dark;
@@ -44,15 +50,14 @@
   /* 2. Semantic tokens (light value, dark value) */
   --color-bg: light-dark(var(--palette-paper), var(--palette-ink-900));
   --color-surface: light-dark(var(--palette-white), var(--palette-ink-800));
-  --color-surface-raised: light-dark(var(--palette-white), var(--palette-ink-700));
-  --color-surface-sunken: light-dark(#f1f0ee, #141312);
-  --color-text: light-dark(var(--palette-ink), #f4f4f2);
+  --color-surface-sunken: light-dark(var(--palette-stone-100), var(--palette-ink-950));
+  --color-text: light-dark(var(--palette-ink), var(--palette-stone-50));
   --color-text-muted: light-dark(var(--palette-stone-500), var(--palette-stone-300));
   --color-border: light-dark(var(--palette-stone-200), var(--palette-ink-600));
 
   /* Brand rule: dark buttons on light backgrounds, mint buttons on dark ones */
   --color-primary: light-dark(var(--palette-ink), var(--palette-mint));
-  --color-primary-hover: light-dark(#454240, #c6f7c4);
+  --color-primary-hover: light-dark(var(--palette-ink-500), var(--palette-mint-200));
   --color-on-primary: light-dark(var(--palette-paper), var(--palette-ink));
   --color-accent: var(--palette-mint);
   /* Brand mark: nested rounded squares that alternate primary and this color */
@@ -62,7 +67,7 @@
   --color-focus-ring: light-dark(var(--palette-forest), var(--palette-mint));
 
   --color-success: light-dark(var(--palette-forest), var(--palette-mint));
-  --color-success-bg: light-dark(#e6faea, var(--palette-forest-900));
+  --color-success-bg: light-dark(var(--palette-mint-50), var(--palette-forest-900));
   --color-error: light-dark(var(--palette-red-700), var(--palette-red-200));
   --color-error-bg: light-dark(var(--palette-red-50), var(--palette-red-950));
   --color-warning: light-dark(var(--palette-amber-700), var(--palette-amber-300));
@@ -70,14 +75,11 @@
 
   /* Card network logos keep their brand colors on a light chip in both schemes */
   --color-brand-chip: var(--palette-white);
+  --color-brand-chip-border: var(--palette-black-8);
+  --color-brand-visa: var(--palette-visa-blue);
   --color-backdrop: light-dark(rgb(44 42 41 / 60%), rgb(0 0 0 / 70%));
   --shadow-sm: 0 1px 2px light-dark(rgb(44 42 41 / 8%), rgb(0 0 0 / 40%));
   --shadow-md: 0 8px 24px light-dark(rgb(44 42 41 / 10%), rgb(0 0 0 / 45%));
-
-  /* Product illustrations sit on brand tiles that work in both schemes */
-  --tile-mint: var(--palette-mint);
-  --tile-sky: var(--palette-sky);
-  --tile-lime: var(--palette-lime);
 
   /* Typography: light headings with tight tracking, as the brand manual */
   --font-sans:
@@ -104,7 +106,6 @@
   --space-5: 1.5rem;
   --space-6: 2rem;
   --space-7: 3rem;
-  --space-8: 4rem;
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
