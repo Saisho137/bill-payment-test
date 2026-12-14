@@ -1,3 +1,6 @@
 # LF in the repository whatever the OS or editor (Prettier and .editorconfig assume it).
 # Git detects binaries (images, fonts) on its own and leaves them untouched
 * text=auto eol=lf
+
+# Third-party agent skills (AWS Agent Toolkit): excluded from GitHub's language stats
+.claude/skills/** linguist-vendored
