@@ -9,6 +9,7 @@ import { useGetProductsQuery } from '@/infrastructure/api/catalog.api';
 import { checkoutApi, useGetTransactionQuery } from '@/infrastructure/api/checkout.api';
 import { Button } from '@/shared/ui/atoms/Button';
 import { Spinner } from '@/shared/ui/atoms/Spinner';
+import { VisuallyHidden } from '@/shared/ui/atoms/VisuallyHidden';
 import { StatusMessage } from '@/shared/ui/molecules/StatusMessage';
 
 import { TransactionResult } from '../../components/organisms/TransactionResult';
@@ -39,8 +40,11 @@ export function TransactionStatusPage() {
   // Reads the cached result (no extra request) to stop polling as soon as it is final
   const cached = checkoutApi.endpoints.getTransaction.useQueryState(transactionId);
   const final = cached.data ? isFinal(cached.data.status) : false;
+  // Nothing to show and the lookup failed (e.g. 404): polling again would not change that
+  const notFound = cached.isError && !cached.data;
+  const stopped = final || notFound;
   const { data: transaction, isError } = useGetTransactionQuery(transactionId, {
-    pollingInterval: final ? 0 : pollInterval(elapsed),
+    pollingInterval: stopped ? 0 : pollInterval(elapsed),
     skipPollingIfUnfocused: false
   });
   const approved = transaction?.status === 'APPROVED';
@@ -48,12 +52,12 @@ export function TransactionStatusPage() {
 
   // Tracks how long we have been waiting (drives the backoff and the "slow" notice)
   useEffect(() => {
-    if (final) {
+    if (stopped) {
       return;
     }
     const timer = setInterval(() => setElapsed(Date.now() - startedAt), 1_000);
     return () => clearInterval(timer);
-  }, [final, startedAt]);
+  }, [stopped, startedAt]);
 
   const backToStore = useCallback(() => {
     dispatch(checkoutReset());
@@ -86,7 +90,8 @@ export function TransactionStatusPage() {
     void navigate(`/checkout/${transaction.productId}/details`);
   };
 
-  if (isError) {
+  // A failed poll after the first result keeps showing that result (the next poll may succeed)
+  if (isError && !transaction) {
     return (
       <StatusMessage
         tone='error'
@@ -130,8 +135,15 @@ export function TransactionStatusPage() {
                 Volver a la tienda
               </Button>
               {redirecting ? (
-                <p className={styles.countdown} aria-live='polite'>
-                  Te llevaremos a la tienda en {Math.max(0, secondsLeft)} s.{' '}
+                // No live region: a number changing every second would be read out every second.
+                // Screen readers get one stable sentence; the ticking number is visual only.
+                <p className={styles.countdown}>
+                  <span aria-hidden='true'>
+                    Te llevaremos a la tienda en {Math.max(0, secondsLeft)} s.
+                  </span>
+                  <VisuallyHidden>
+                    Te llevaremos a la tienda en {REDIRECT_SECONDS} segundos.
+                  </VisuallyHidden>{' '}
                   <button type='button' className={styles.stay} onClick={() => setStayHere(true)}>
                     Quedarme aquí
                   </button>

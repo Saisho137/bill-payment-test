@@ -136,4 +136,28 @@ describe('CheckoutDetailsForm', () => {
     rerender(<CheckoutDetailsForm {...props} errors={{ cardNumber: 'Revisa el número' }} />);
     expect(screen.getByText('Revisa el número')).toBeInTheDocument();
   });
+
+  it('moves focus to the first invalid field after a failed submit', async () => {
+    const onSubmit = jest.fn();
+    const props = {
+      initialCustomer: null,
+      initialDelivery: null,
+      submitting: false,
+      formError: null,
+      onSubmit
+    };
+    const { rerender } = render(<CheckoutDetailsForm {...props} errors={{}} />);
+    const submit = screen.getByRole('button', { name: 'Continuar al resumen' });
+    await userEvent.click(submit);
+    expect(submit).toHaveFocus();
+
+    rerender(
+      <CheckoutDetailsForm
+        {...props}
+        errors={{ cardCvc: 'Revisa el código', city: 'Escribe la ciudad' }}
+      />
+    );
+
+    expect(screen.getByLabelText('Ciudad')).toHaveFocus();
+  });
 });

@@ -1,6 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 
 import { parseExpiry } from '@/domain/card/card-expiry';
+import { type CardTokenizer, TokenizationError } from '@/domain/card/card-tokenizer';
 import {
   type CheckoutDetailsForm,
   type FieldErrors,
@@ -9,12 +10,13 @@ import {
   validateCheckoutDetails
 } from '@/domain/checkout/checkout-details';
 import type { Transaction } from '@/domain/checkout/transaction';
+import type { Problem } from '@/domain/problem/problem';
 import { checkoutApi } from '@/infrastructure/api/checkout.api';
-import { type Problem, toProblem } from '@/infrastructure/api/problem';
-import { type CardTokenizer, TokenizationError } from '@/infrastructure/gateway/card-tokenizer';
+import { toProblem } from '@/infrastructure/api/problem';
 
 import type { RootState } from '../root-reducer';
 
+import { loadCheckout } from './checkout.persistence';
 import {
   detailsSaved,
   paymentAttemptDiscarded,
@@ -38,7 +40,39 @@ interface ThunkConfig<Rejected> {
 export interface DetailsRejection {
   readonly fieldErrors?: FieldErrors;
   readonly message?: string;
+  /** A previous payment attempt turned out to be registered: show it instead of paying again */
+  readonly transactionId?: string;
 }
+
+/**
+ * After a refresh in the middle of a payment: was the request registered? If so, continue
+ * with that transaction; if not (404), the same key can be used to try again safely. Any other
+ * failure leaves the answer unknown: the key is kept and the attempt goes back to idle, so the
+ * Pay button is usable again and a retry reuses the key (the API deduplicates it).
+ */
+export const recoverPayment = createAsyncThunk<Transaction | null, void, ThunkConfig<Problem>>(
+  'checkout/recoverPayment',
+  async (_arg, { dispatch, getState, rejectWithValue }) => {
+    const { idempotencyKey } = getState().checkout;
+    if (!idempotencyKey) {
+      return null;
+    }
+    const lookup = dispatch(
+      checkoutApi.endpoints.findTransactionByKey.initiate(idempotencyKey, { forceRefetch: true })
+    );
+    try {
+      const transaction = await lookup.unwrap();
+      dispatch(paymentRegistered({ transactionId: transaction.id }));
+      return transaction;
+    } catch (error) {
+      const problem = toProblem(error as Parameters<typeof toProblem>[0]);
+      dispatch(paymentInterrupted());
+      return problem.status === 404 ? null : rejectWithValue(problem);
+    } finally {
+      lookup.unsubscribe();
+    }
+  }
+);
 
 /**
  * Step 2 → 3: validates the form, registers the customer and tokenizes the card in parallel.
@@ -48,10 +82,24 @@ export const submitCheckoutDetails = createAsyncThunk<
   void,
   CheckoutDetailsForm,
   ThunkConfig<DetailsRejection>
->('checkout/submitDetails', async (form, { dispatch, extra, rejectWithValue }) => {
+>('checkout/submitDetails', async (form, { dispatch, extra, getState, rejectWithValue }) => {
   const fieldErrors = validateCheckoutDetails(form, extra.today());
   if (Object.keys(fieldErrors).length > 0) {
     return rejectWithValue({ fieldErrors });
+  }
+  // Saving new details starts a new attempt and drops the current key. A key that is still
+  // around may belong to a payment that reached the API (e.g. the tab was closed mid-payment):
+  // only a confirmed 404 lets it go, otherwise a second charge would be possible.
+  if (getState().checkout.idempotencyKey) {
+    const previous = await dispatch(recoverPayment());
+    if (recoverPayment.rejected.match(previous)) {
+      return rejectWithValue({
+        message: 'No pudimos confirmar si tu pago anterior se registró. Inténtalo de nuevo.'
+      });
+    }
+    if (previous.payload) {
+      return rejectWithValue({ transactionId: previous.payload.id });
+    }
   }
   const expiry = parseExpiry(form.card.expiry);
   const customer = {
@@ -88,7 +136,9 @@ export const submitCheckoutDetails = createAsyncThunk<
     );
   } catch (error) {
     if (error instanceof TokenizationError) {
-      return rejectWithValue({ fieldErrors: { cardNumber: error.message } });
+      return rejectWithValue(
+        error.field ? { fieldErrors: { [error.field]: error.message } } : { message: error.message }
+      );
     }
     const problem = toProblem(error as Parameters<typeof toProblem>[0]);
     return rejectWithValue({
@@ -116,6 +166,20 @@ const DISCARDING_CODES = new Set([
 ]);
 
 /**
+ * A tab that was already open keeps its own state in memory, so it cannot see a payment started
+ * in another tab. The persisted progress can: if another tab has an unfinished attempt for the
+ * same product and quantity, this tab joins it instead of creating a second one.
+ */
+function keyFromAnotherTab(productId: string, quantity: number): string | null {
+  const persisted = loadCheckout();
+  return persisted?.productId === productId &&
+    persisted.quantity === quantity &&
+    persisted.transactionId === null
+    ? persisted.idempotencyKey
+    : null;
+}
+
+/**
  * Step 3 → 4: pays with an idempotency key that is persisted *before* the request, so a
  * double click, a retry or a refresh mid-request can never create a second charge.
  */
@@ -134,7 +198,10 @@ export const payCheckout = createAsyncThunk<
       discarded: true
     });
   }
-  const idempotencyKey = checkout.idempotencyKey ?? extra.newIdempotencyKey();
+  const idempotencyKey =
+    checkout.idempotencyKey ??
+    keyFromAnotherTab(productId, checkout.quantity) ??
+    extra.newIdempotencyKey();
   dispatch(paymentRequested({ idempotencyKey }));
   const request = dispatch(
     checkoutApi.endpoints.createTransaction.initiate({
@@ -167,8 +234,10 @@ export const payCheckout = createAsyncThunk<
     return transaction;
   } catch (error) {
     const problem = toProblem(error as Parameters<typeof toProblem>[0]);
-    if (problem.code === 'REQUEST_IN_PROGRESS') {
-      // The first request is still running: find it instead of failing
+    // In progress: the first request is still running. Reused: the key was already used with
+    // another body (e.g. a fresh consent token after a retry, or a key shared by another tab),
+    // so a payment may exist under it. Either way, find it instead of failing or paying again.
+    if (problem.code === 'REQUEST_IN_PROGRESS' || problem.code === 'IDEMPOTENCY_KEY_REUSED') {
       const found = await dispatch(recoverPayment())
         .unwrap()
         .catch(() => null);
@@ -183,34 +252,3 @@ export const payCheckout = createAsyncThunk<
     request.reset();
   }
 });
-
-/**
- * After a refresh in the middle of a payment: was the request registered? If so, continue
- * with that transaction; if not (404), the same key can be used to try again safely.
- */
-export const recoverPayment = createAsyncThunk<Transaction | null, void, ThunkConfig<Problem>>(
-  'checkout/recoverPayment',
-  async (_arg, { dispatch, getState, rejectWithValue }) => {
-    const { idempotencyKey } = getState().checkout;
-    if (!idempotencyKey) {
-      return null;
-    }
-    const lookup = dispatch(
-      checkoutApi.endpoints.findTransactionByKey.initiate(idempotencyKey, { forceRefetch: true })
-    );
-    try {
-      const transaction = await lookup.unwrap();
-      dispatch(paymentRegistered({ transactionId: transaction.id }));
-      return transaction;
-    } catch (error) {
-      const problem = toProblem(error as Parameters<typeof toProblem>[0]);
-      if (problem.status === 404) {
-        dispatch(paymentInterrupted());
-        return null;
-      }
-      return rejectWithValue(problem);
-    } finally {
-      lookup.unsubscribe();
-    }
-  }
-);

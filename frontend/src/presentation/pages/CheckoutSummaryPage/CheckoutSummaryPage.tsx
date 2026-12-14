@@ -14,6 +14,9 @@ import { paymentProblemMessage } from '../../checkout/messages';
 import { PaymentSummary } from '../../components/organisms/PaymentSummary';
 import { CatalogPage } from '../CatalogPage';
 
+const RECOVERY_FAILED =
+  'No pudimos confirmar si tu pago se registró. Puedes intentarlo de nuevo: no se te cobrará dos veces.';
+
 /** Step 3: summary in a backdrop (bottom sheet) over the product page, then pay */
 export function CheckoutSummaryPage() {
   const { productId = '' } = useParams();
@@ -30,18 +33,37 @@ export function CheckoutSummaryPage() {
   });
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Persisted before the request left: the tab was refreshed or closed in the middle of paying
+  const interrupted = checkout.submission === 'submitting' && checkout.idempotencyKey !== null;
 
-  // Refreshed in the middle of paying: find out whether the payment was registered
+  // Find out whether that payment was registered, even when the card and personal data are gone
+  // (they live in sessionStorage, so reopening the tab loses them): a registered payment must
+  // lead to its status, never to a form that would start a second one.
   useEffect(() => {
-    if (ready && checkout.submission === 'submitting') {
-      void dispatch(recoverPayment());
+    if (!interrupted) {
+      return;
     }
+    void dispatch(recoverPayment()).then((result) => {
+      if (recoverPayment.rejected.match(result)) {
+        setError(RECOVERY_FAILED);
+      }
+    });
     // Only on arrival
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (checkout.transactionId) {
     return <Navigate to={`/checkout/status/${checkout.transactionId}`} replace />;
+  }
+  if (!ready && interrupted) {
+    return (
+      <>
+        <CatalogPage />
+        <Dialog variant='sheet' title='Resumen de tu pago' onClose={() => void navigate('/')}>
+          <Spinner label='Verificando tu pago' />
+        </Dialog>
+      </>
+    );
   }
   if (!ready) {
     return (

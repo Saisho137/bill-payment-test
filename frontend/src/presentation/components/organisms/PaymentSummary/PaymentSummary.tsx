@@ -82,7 +82,8 @@ export function PaymentSummary({
             {card.installments === 1 ? '1 cuota' : `${card.installments} cuotas`}
           </span>
         </p>
-        <Button variant='ghost' onClick={onEdit} icon={<Icon name='arrowLeft' />}>
+        {/* Leaving mid-payment would drop the attempt the request is still using */}
+        <Button variant='ghost' disabled={paying} onClick={onEdit} icon={<Icon name='arrowLeft' />}>
           Editar datos o tarjeta
         </Button>
       </section>
