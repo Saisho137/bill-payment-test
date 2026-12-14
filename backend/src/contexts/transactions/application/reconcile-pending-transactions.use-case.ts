@@ -1,4 +1,5 @@
 import type { Clock } from '../../../shared/application/clock.port';
+import type { UseCase } from '../../../shared/application/use-case';
 import type { UnexpectedError } from '../../../shared/domain/domain-error';
 import { ResultAsync } from '../../../shared/domain/result';
 import type { TransactionRepository } from '../domain/transaction.repository';
@@ -17,7 +18,11 @@ export interface ReconciliationReport {
  * the charge and the response, gateway outage), so stock reservations never leak. One failing
  * transaction never blocks the rest of the batch.
  */
-export class ReconcilePendingTransactionsUseCase {
+export class ReconcilePendingTransactionsUseCase implements UseCase<
+  void,
+  ReconciliationReport,
+  UnexpectedError
+> {
   constructor(
     private readonly transactions: TransactionRepository,
     private readonly sync: SyncTransactionUseCase,

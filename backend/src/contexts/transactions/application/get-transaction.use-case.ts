@@ -1,4 +1,5 @@
 import type { Clock } from '../../../shared/application/clock.port';
+import type { UseCase } from '../../../shared/application/use-case';
 import type { UnexpectedError } from '../../../shared/domain/domain-error';
 import { err, ok, okAsync, type ResultAsync } from '../../../shared/domain/result';
 import type { Transaction } from '../domain/transaction';
@@ -15,7 +16,11 @@ export type TransactionLookup = { readonly id: string } | { readonly idempotency
  * Reads a transaction for the status screen. A PENDING one whose check is due is refreshed from
  * the gateway first (lazy sync), so polling clients see the result as soon as it exists.
  */
-export class GetTransactionUseCase {
+export class GetTransactionUseCase implements UseCase<
+  TransactionLookup,
+  Transaction,
+  GetTransactionError
+> {
   constructor(
     private readonly transactions: TransactionRepository,
     private readonly sync: SyncTransactionUseCase,
