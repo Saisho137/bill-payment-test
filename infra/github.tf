@@ -10,6 +10,14 @@ resource "aws_iam_openid_connect_provider" "github" {
 
 locals {
   github_oidc = "token.actions.githubusercontent.com"
+  # GitHub now issues immutable subjects (owner@id/repo@id) and survives renames with them; the
+  # name-only form is kept for repositories that still use the classic claim
+  github_owner = split("/", var.github_repository)[0]
+  github_repo  = split("/", var.github_repository)[1]
+  github_subject_prefixes = [
+    "repo:${var.github_repository}",
+    "repo:${local.github_owner}@${var.github_owner_id}/${local.github_repo}@${var.github_repository_id}"
+  ]
 }
 
 data "aws_iam_policy_document" "github_trust" {
@@ -29,7 +37,7 @@ data "aws_iam_policy_document" "github_trust" {
     condition {
       test     = "StringEquals"
       variable = "${local.github_oidc}:sub"
-      values   = ["repo:${var.github_repository}:environment:${each.key}"]
+      values   = [for prefix in local.github_subject_prefixes : "${prefix}:environment:${each.key}"]
     }
   }
 }

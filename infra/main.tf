@@ -162,9 +162,11 @@ resource "aws_db_parameter_group" "db" {
   name   = "${local.name}-postgres18"
   family = "postgres18"
 
+  # Static on the RDS side: AWS records it as pending-reboot (a fresh instance starts with it)
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
   }
 
   # Slow statements end up in the exported log
