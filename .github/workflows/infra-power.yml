@@ -12,8 +12,9 @@ on:
         options: ['on', 'off']
         required: true
 
+# Shared with cd.yml: a deploy never runs against an instance that is booting or being destroyed
 concurrency:
-  group: infra-power
+  group: aws-deploy
   cancel-in-progress: false
 
 permissions:
@@ -34,6 +35,9 @@ jobs:
       TF_INPUT: 'false'
       # Sensitive in Terraform: the plan shows it as (sensitive)
       TF_VAR_payment_gateway_origin: ${{ secrets.PAYMENT_GATEWAY_ORIGIN }}
+      TF_VAR_compute_enabled: ${{ inputs.power == 'on' }}
+      STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      DOMAIN: ${{ vars.CLOUDFRONT_DOMAIN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -47,17 +51,17 @@ jobs:
           role-to-assume: ${{ vars.AWS_POWER_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      - run: terraform init -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+      - run: terraform init -backend-config="bucket=$STATE_BUCKET"
 
-      - run: terraform apply -auto-approve -var compute_enabled=${{ inputs.power == 'on' }}
+      - run: terraform apply -auto-approve
 
       # The instance boots, installs Docker and deploys the last recorded images (~5 min)
       - name: Wait for the API
         if: inputs.power == 'on'
         run: |
           for _ in $(seq 1 60); do
-            if curl --fail --silent --output /dev/null "https://${{ vars.CLOUDFRONT_DOMAIN }}/api/health/ready"; then
-              echo "The demo is on: https://${{ vars.CLOUDFRONT_DOMAIN }}" >> "$GITHUB_STEP_SUMMARY"
+            if curl --fail --silent --output /dev/null "https://$DOMAIN/api/health/ready"; then
+              echo "The demo is on: https://$DOMAIN" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 15

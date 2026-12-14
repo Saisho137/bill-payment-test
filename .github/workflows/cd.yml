@@ -3,16 +3,18 @@ name: CD
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - '**.md'
-      - '.claude/**'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/infra-power.yml'
+    # Only what ships: docs, infra code and tooling changes do not redeploy
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '!**.md'
+      - '.github/workflows/cd.yml'
   workflow_dispatch:
 
-# Deploys never overlap and never cancel each other halfway
+# Shared with infra-power.yml: a deploy never overlaps a power switch or another deploy, and none
+# is cancelled halfway
 concurrency:
-  group: cd
+  group: aws-deploy
   cancel-in-progress: false
 
 permissions:
@@ -133,7 +135,9 @@ jobs:
 
       - name: Smoke test through CloudFront
         if: steps.instance.outputs.id != ''
-        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors "https://${{ vars.CLOUDFRONT_DOMAIN }}/api/health/ready"
+        env:
+          DOMAIN: ${{ vars.CLOUDFRONT_DOMAIN }}
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors "https://$DOMAIN/api/health/ready"
 
   frontend:
     name: Frontend · Deploy
@@ -179,7 +183,10 @@ jobs:
           aws s3 cp dist/index.html "$BUCKET/index.html" --cache-control "no-cache"
 
       - name: Invalidate CloudFront
+        env:
+          DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+          DOMAIN: ${{ vars.CLOUDFRONT_DOMAIN }}
         run: |
-          aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
             --paths "/*" --query Invalidation.Id --output text
-          echo "Live: https://${{ vars.CLOUDFRONT_DOMAIN }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Live: https://$DOMAIN" >> "$GITHUB_STEP_SUMMARY"
