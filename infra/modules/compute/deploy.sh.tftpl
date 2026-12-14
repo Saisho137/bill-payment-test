@@ -5,6 +5,10 @@
 # in a private tmpfs directory that is deleted on exit.
 set -euo pipefail
 
+# cloud-init and a CD run may overlap right after a power-on: one deploy at a time
+exec 9> /run/kiosko-deploy.lock
+flock 9
+
 REGION="${region}"
 PREFIX="${ssm_prefix}"
 LOG_GROUP="${api_log_group}"

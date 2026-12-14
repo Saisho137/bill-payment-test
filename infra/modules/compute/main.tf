@@ -140,6 +140,11 @@ resource "aws_instance" "api" {
     delete_on_termination = true
   }
 
+  # The AMI is resolved when the instance is created; a newer one must not replace a running demo
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
     region = var.region
     deploy_script = base64encode(templatefile("${path.module}/deploy.sh.tftpl", {
