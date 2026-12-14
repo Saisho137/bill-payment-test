@@ -4,7 +4,9 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { compactDecrypt, exportSPKI, generateKeyPair } from 'jose';
 
-import { GatewayCardTokenizer, normalizePem, TokenizationError } from './card-tokenizer';
+import { TokenizationError } from '@/domain/card/card-tokenizer';
+
+import { GatewayCardTokenizer, normalizePem } from './card-tokenizer';
 
 const CARD = {
   number: '4242 4242 4242 4242',
@@ -109,23 +111,46 @@ describe('GatewayCardTokenizer', () => {
     expect(bodyOf(fetchMock, 3)).toHaveProperty('payload');
   });
 
-  it("shows the gateway's own validation messages", async () => {
+  it.each([
+    ['number', 'cardNumber', 'Revisa el número de la tarjeta.'],
+    ['cvc', 'cardCvc', 'Revisa el código de seguridad.'],
+    ['exp_year', 'cardExpiry', 'Revisa la fecha de vencimiento.'],
+    ['card_holder', 'cardHolder', 'Revisa el nombre en la tarjeta.']
+  ])(
+    'points a gateway validation error on %s at its form field, with our own copy',
+    async (key, field, message) => {
+      const { tokenizer } = setup(
+        json({}, 500),
+        json(
+          {
+            error: {
+              type: 'INPUT_VALIDATION_ERROR',
+              messages: { [key]: ['Raw gateway message that must not reach the customer'] }
+            }
+          },
+          422
+        )
+      );
+
+      const error = await tokenizer.tokenize(CARD).catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(TokenizationError);
+      expect(error).toMatchObject({ message, field });
+    }
+  );
+
+  it('uses the generic message for unknown validation keys', async () => {
     const { tokenizer } = setup(
       json({}, 500),
-      json(
-        {
-          error: {
-            type: 'INPUT_VALIDATION_ERROR',
-            messages: { number: ['El número de tarjeta usado no es aceptado.'] }
-          }
-        },
-        422
-      )
+      json({ error: { messages: { something_else: ['Raw message'] } } }, 422)
     );
 
-    await expect(tokenizer.tokenize(CARD)).rejects.toThrow(
-      new TokenizationError('El número de tarjeta usado no es aceptado.')
-    );
+    const error = await tokenizer.tokenize(CARD).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
+      message: expect.stringContaining('No pudimos validar'),
+      field: undefined
+    });
   });
 
   it('uses a generic message for other failures', async () => {
@@ -143,7 +168,7 @@ describe('GatewayCardTokenizer', () => {
   it('rejects a token whose brand does not match the number', async () => {
     const { tokenizer } = setup(json({}, 500), tokenResponse('MASTERCARD'));
 
-    await expect(tokenizer.tokenize(CARD)).rejects.toBeInstanceOf(TokenizationError);
+    await expect(tokenizer.tokenize(CARD)).rejects.toMatchObject({ field: 'cardNumber' });
   });
 
   it('rebuilds a PEM with proper line breaks', () => {

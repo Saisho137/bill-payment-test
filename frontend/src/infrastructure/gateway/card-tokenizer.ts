@@ -1,32 +1,25 @@
-import { CompactEncrypt, importSPKI } from 'jose';
-
 import { detectBrand, digitsOnly } from '@/domain/card/card-number';
+import {
+  type CardField,
+  type CardInput,
+  type CardTokenizer,
+  TokenizationError
+} from '@/domain/card/card-tokenizer';
 import type { CardToken } from '@/domain/checkout/transaction';
 
-export interface CardInput {
-  readonly number: string;
-  readonly cvc: string;
-  /** "01".."12" */
-  readonly expMonth: string;
-  /** Two digits */
-  readonly expYear: string;
-  readonly holder: string;
-}
-
-/** Outbound port used by the checkout: card data in, gateway token out */
-export interface CardTokenizer {
-  tokenize(card: CardInput): Promise<CardToken>;
-}
-
-/** Message safe to show to the customer */
-export class TokenizationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'TokenizationError';
-  }
-}
-
 const GENERIC_MESSAGE = 'No pudimos validar tu tarjeta. Revisa los datos e inténtalo de nuevo.';
+
+/**
+ * The gateway's own validation messages are not shown: they are not written for our customers
+ * (language, tone, field names). Known keys only tell us which form field to point at.
+ */
+const FIELD_ERRORS: Record<string, { field: CardField; message: string }> = {
+  number: { field: 'cardNumber', message: 'Revisa el número de la tarjeta.' },
+  cvc: { field: 'cardCvc', message: 'Revisa el código de seguridad.' },
+  exp_month: { field: 'cardExpiry', message: 'Revisa la fecha de vencimiento.' },
+  exp_year: { field: 'cardExpiry', message: 'Revisa la fecha de vencimiento.' },
+  card_holder: { field: 'cardHolder', message: 'Revisa el nombre en la tarjeta.' }
+};
 
 interface GatewayError {
   readonly error?: {
@@ -89,18 +82,20 @@ export class GatewayCardTokenizer implements CardTokenizer {
     }
     const json: unknown = await response.json().catch(() => null);
     if (!response.ok) {
-      throw new TokenizationError(this.messageFrom(json as GatewayError | null));
+      throw this.errorFrom(json as GatewayError | null);
     }
     const data = (json as GatewayToken | null)?.data;
     const brand = detectBrand(plain.number);
     if (!data?.id || !brand || data.brand !== brand) {
-      throw new TokenizationError(GENERIC_MESSAGE);
+      throw new TokenizationError(GENERIC_MESSAGE, 'cardNumber');
     }
     return { token: data.id, brand, lastFour: data.last_four ?? plain.number.slice(-4) };
   }
 
   private async encrypt(plain: object): Promise<{ payload: string }> {
     this.encryptionKey ??= this.fetchEncryptionKey();
+    // Loaded on demand: the JWE library is only needed once a card is submitted
+    const { CompactEncrypt } = await import('jose');
     const key = await this.encryptionKey.catch((error: unknown) => {
       this.encryptionKey = null;
       throw error;
@@ -117,11 +112,16 @@ export class GatewayCardTokenizer implements CardTokenizer {
     if (!response.ok || !json.publicKey) {
       throw new Error('Encryption key unavailable');
     }
+    const { importSPKI } = await import('jose');
     return importSPKI(normalizePem(json.publicKey), 'RSA-OAEP-256');
   }
 
-  private messageFrom(json: GatewayError | null): string {
-    const messages = Object.values(json?.error?.messages ?? {}).flat();
-    return messages.length > 0 ? messages.join(' ') : GENERIC_MESSAGE;
+  private errorFrom(json: GatewayError | null): TokenizationError {
+    const known = Object.keys(json?.error?.messages ?? {})
+      .map((key) => FIELD_ERRORS[key])
+      .find((entry) => entry !== undefined);
+    return known
+      ? new TokenizationError(known.message, known.field)
+      : new TokenizationError(GENERIC_MESSAGE);
   }
 }
