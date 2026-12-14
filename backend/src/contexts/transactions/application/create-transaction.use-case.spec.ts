@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { aCustomer, aGatewayTransaction } from '../../../../test/builders/checkout.builders';
 import { aProduct } from '../../../../test/builders/product.builder';
@@ -297,15 +297,19 @@ describe('CreateTransactionUseCase', () => {
       expect(transaction).toMatchObject({ gatewayTransactionId: 'gw-first', status: 'DECLINED' });
     });
 
-    it('returns the transaction untouched if the customer vanished before charging', async () => {
-      const findById = customers.findById.bind(customers);
-      let calls = 0;
-      customers.findById = (id) => (calls++ === 0 ? findById(id) : findById('missing'));
+    it('charges with the customer loaded during validation, without a second lookup', async () => {
+      const findById = jest.spyOn(customers, 'findById');
 
-      const { transaction } = (await useCase.execute(input()))._unsafeUnwrap();
+      (await useCase.execute(input()))._unsafeUnwrap();
 
-      expect(transaction.status).toBe('PENDING');
-      expect(gateway.charges).toEqual([]);
+      expect(findById).toHaveBeenCalledTimes(1);
+      expect(gateway.charges[0]?.customer).toEqual({
+        email: customer.email,
+        fullName: customer.fullName,
+        phone: customer.phone,
+        legalIdType: customer.legalIdType,
+        legalId: customer.legalId
+      });
     });
   });
 });

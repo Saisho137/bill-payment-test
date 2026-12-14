@@ -4,6 +4,7 @@ import type { Fingerprinter } from '../../../shared/application/fingerprinter.po
 import type { IdGenerator } from '../../../shared/application/id-generator.port';
 import type { RateLimiter } from '../../../shared/application/rate-limiter.port';
 import { requestHash } from '../../../shared/application/request-hash';
+import type { UseCase } from '../../../shared/application/use-case';
 import { UnexpectedError } from '../../../shared/domain/domain-error';
 import {
   err,
@@ -35,7 +36,6 @@ import {
   type InsufficientStockError,
   type InvalidPaymentDetailsError,
   type InvalidQuantityError,
-  type PaymentGatewayUnavailableError,
   PaymentRejectedError,
   QuoteChangedError,
   RequestInProgressError,
@@ -81,7 +81,6 @@ export type CreateTransactionError =
   | InvalidQuantityError
   | InsufficientStockError
   | QuoteChangedError
-  | PaymentGatewayUnavailableError
   | UnexpectedError;
 
 export interface CreateTransactionDependencies {
@@ -123,7 +122,11 @@ const EMAIL_WINDOW_MS = 15 * 60_000;
  * outside the DB transaction → result applied. Errors before the charge are returned; once the
  * transaction exists, gateway problems never fail the request (the reconciler finishes it).
  */
-export class CreateTransactionUseCase {
+export class CreateTransactionUseCase implements UseCase<
+  CreateTransactionInput,
+  CreatedTransaction,
+  CreateTransactionError
+> {
   constructor(private readonly deps: CreateTransactionDependencies) {}
 
   execute(input: CreateTransactionInput): ResultAsync<CreatedTransaction, CreateTransactionError> {
@@ -194,8 +197,11 @@ export class CreateTransactionUseCase {
     hash: string
   ): ResultAsync<Transaction, CreateTransactionError> {
     return this.validate(input)
-      .andThen((validated) => this.createPending(input, hash, validated))
-      .andThen((transaction) => this.submit(transaction, input))
+      .andThen((validated) =>
+        this.createPending(input, hash, validated).andThen((transaction) =>
+          this.submit(transaction, validated.customer, input)
+        )
+      )
       .orElse((error) =>
         // Another instance stored the same key first: answer with its transaction (it charges it)
         error instanceof DuplicateIdempotencyKeyError
@@ -290,37 +296,33 @@ export class CreateTransactionUseCase {
   /** Charges outside any database transaction; whatever happens, the transaction is returned */
   private submit(
     transaction: Transaction,
+    customer: Customer,
     input: CreateTransactionInput
   ): ResultAsync<Transaction, UnexpectedError> {
-    return this.deps.customers.findById(transaction.customerId).andThen((customer) => {
-      if (!customer) {
-        return okAsync(transaction);
-      }
-      return this.deps.gateway
-        .charge({
-          reference: transaction.reference,
-          amountInCents: transaction.amounts.totalInCents,
-          currency: transaction.currency,
-          cardToken: input.payment.cardToken,
-          installments: transaction.installments,
-          acceptanceToken: input.acceptanceToken,
-          personalAuthToken: input.personalAuthToken,
-          customer: {
-            email: customer.email,
-            fullName: customer.fullName,
-            phone: customer.phone,
-            legalIdType: customer.legalIdType,
-            legalId: customer.legalId
-          },
-          shipping: transaction.delivery.address
-        })
-        .andThen((remote) =>
-          this.deps.transactions
-            .attachGatewayTransaction(transaction.id, remote.id)
-            .andThen((attached) => this.deps.sync.apply(attached, remote, 'API'))
-        )
-        .orElse((error: ChargeError | UnexpectedError) => this.onChargeFailure(transaction, error));
-    });
+    return this.deps.gateway
+      .charge({
+        reference: transaction.reference,
+        amountInCents: transaction.amounts.totalInCents,
+        currency: transaction.currency,
+        cardToken: input.payment.cardToken,
+        installments: transaction.installments,
+        acceptanceToken: input.acceptanceToken,
+        personalAuthToken: input.personalAuthToken,
+        customer: {
+          email: customer.email,
+          fullName: customer.fullName,
+          phone: customer.phone,
+          legalIdType: customer.legalIdType,
+          legalId: customer.legalId
+        },
+        shipping: transaction.delivery.address
+      })
+      .andThen((remote) =>
+        this.deps.transactions
+          .attachGatewayTransaction(transaction.id, remote.id)
+          .andThen((attached) => this.deps.sync.apply(attached, remote, 'API'))
+      )
+      .orElse((error: ChargeError | UnexpectedError) => this.onChargeFailure(transaction, error));
   }
 
   private onChargeFailure(
