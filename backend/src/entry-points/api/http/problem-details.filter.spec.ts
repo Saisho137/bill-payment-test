@@ -56,6 +56,24 @@ describe('ProblemDetailsFilter', () => {
     });
   });
 
+  it('logs an unexpected error once, with its cause and the request path', () => {
+    const error = jest.spyOn(Logger.prototype, 'error');
+    const cause = new Error('connection refused');
+
+    respond(new DomainErrorException(new UnexpectedError('db down', cause)));
+
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith({ err: cause, path: '/api/v1/products/x' }, 'db down');
+  });
+
+  it('does not log client errors', () => {
+    const error = jest.spyOn(Logger.prototype, 'error');
+
+    respond(new DomainErrorException(new ProductNotFoundError('x')));
+
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('lists validation messages', () => {
     const body = respond(new BadRequestException(['email must be an email', 'quantity too big']));
 
