@@ -249,7 +249,7 @@ describe('Step 3: summary', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Editar datos o tarjeta' }));
 
     expect(router.state.location.pathname).toBe(`/checkout/${PRODUCT_ID}/details`);
-    expect(screen.getByLabelText('Correo electrónico')).toHaveValue('ana@example.com');
+    expect(await screen.findByLabelText('Correo electrónico')).toHaveValue('ana@example.com');
   });
 
   it('recovers a payment interrupted by a refresh', async () => {
