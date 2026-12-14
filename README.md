@@ -317,8 +317,8 @@ How the OWASP Top 10 and common web-security findings are addressed:
 
 | Suite                         | Tool                      | Tests | Statements | Branches | Functions | Lines  |
 | ----------------------------- | ------------------------- | ----- | ---------- | -------- | --------- | ------ |
-| Backend (unit + HTTP e2e)     | Jest 30 + Supertest       | 326   | 96.12%     | 98.89%   | 95.33%    | 96.12% |
-| Frontend (unit + integration) | Jest 30 + Testing Library | 184   | 99.86%     | 97.65%   | 98.00%    | 99.86% |
+| Backend (unit + HTTP e2e)     | Jest 30 + Supertest       | 328   | 96.14%     | 98.89%   | 95.33%    | 96.14% |
+| Frontend (unit + integration) | Jest 30 + Testing Library | 185   | 99.86%     | 97.69%   | 98.02%    | 99.86% |
 
 The coverage threshold is enforced at 85/85/85/80 in both apps. CI publishes the coverage summary of every run.
 
