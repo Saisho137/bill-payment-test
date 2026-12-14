@@ -163,7 +163,7 @@ Every entry has a 2-day cooldown, matching `min-release-age=2` in [`.npmrc`](../
 - **Pull requests**: [template](../.github/pull_request_template.md) with What, Why, How to test and a checklist (prepush, tests and coverage, no secrets or brand names, README/Swagger updated).
 - **Formatting**: Prettier for everything ([`.prettierrc`](../.prettierrc): single quotes, no trailing commas, 100 columns), [`.editorconfig`](../.editorconfig), LF line endings enforced by [`.gitattributes`](../.gitattributes).
 - **Editor**: [`.vscode/`](../.vscode) recommends the ESLint, Prettier, Jest, Prisma, Terraform, Playwright and axe extensions and formats on save.
-- **AI agents**: [`AGENTS.md`](../AGENTS.md) holds the shared agent rules; [`.mcp.json`](../.mcp.json) configures the AWS MCP server with the project's AWS profile; `.claude/skills/` vendors the AWS Agent Toolkit skills (Apache-2.0).
+- **AI agents**: [`AGENTS.md`](../AGENTS.md) holds the shared agent rules; [`.mcp.json`](../.mcp.json) configures the AWS MCP server with the project's AWS profile; `.claude/skills/` vendors the AWS Agent Toolkit skills relevant to this stack (Apache-2.0), marked `linguist-vendored` in [`.gitattributes`](../.gitattributes) so they do not count in the repository's language stats.
 
 ## Known gaps
 
