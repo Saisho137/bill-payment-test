@@ -167,8 +167,9 @@ export class HttpPaymentGatewayAdapter implements PaymentGateway {
     };
     // One attempt only: the acceptance token is single-use, so a retry of a request the gateway
     // already processed is rejected for the token (not as a duplicate reference) and would hide a
-    // real charge. A timeout or 5xx leaves the transaction PENDING; the reconciler then finds the
-    // charge by reference or resubmits it
+    // real charge. A timeout or 5xx leaves the transaction PENDING; the reconciler then looks the
+    // charge up by reference and, if none appears before the submission deadline, finalizes it as
+    // ERROR (the card token cannot be reused, so it is never resubmitted)
     return this.send(
       {
         method: 'POST',
