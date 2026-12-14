@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { routes } from '@/app/router';
+import { TokenizationError } from '@/domain/card/card-tokenizer';
 
 import { json, mockApi } from '../../../test/api-mock';
 import { aProduct } from '../../../test/builders';
@@ -69,14 +70,54 @@ describe('Step 2: card and delivery details', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Revisa los campos marcados.');
     expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Correo electrónico')).toHaveFocus();
+  });
+
+  it('treats a product that is not in the catalog as a broken link', async () => {
+    mockApi({ 'GET /products': catalog });
+    const { store } = renderRoutes(routes, { path: '/checkout/no-such-product/details' });
+
+    expect(
+      await screen.findByRole('heading', { name: 'No encontramos esta página' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(store.getState().checkout.productId).toBeNull();
+  });
+
+  it('shows the previous payment instead of starting another when it was registered', async () => {
+    mockApi({
+      'GET /products': catalog,
+      'GET /transactions': () => json(aTransaction({ id: 'tx-8' })),
+      'GET /transactions/tx-8': () => json(aTransaction({ id: 'tx-8' }))
+    });
+    const tokenizer = fakeTokenizer();
+    const { router } = renderRoutes(routes, {
+      path: `/checkout/${PRODUCT_ID}/details`,
+      store: {
+        preloadedState: {
+          checkout: {
+            ...readyCheckout,
+            customer: null,
+            delivery: null,
+            card: null,
+            idempotencyKey: 'k-1'
+          }
+        },
+        extra: { cardTokenizer: tokenizer }
+      }
+    });
+
+    await screen.findByRole('dialog');
+    await fillDetails();
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/checkout/status/tx-8'));
+    expect(tokenizer.tokenize).not.toHaveBeenCalled();
   });
 
   it('shows the card rejection from the gateway on the card field', async () => {
     mockApi({ 'GET /products': catalog, 'POST /customers': () => json({ id: 'c-1' }, 201) });
     const tokenizer = fakeTokenizer();
-    tokenizer.tokenize.mockRejectedValue(
-      new (await import('@/infrastructure/gateway/card-tokenizer')).TokenizationError('No aceptada')
-    );
+    tokenizer.tokenize.mockRejectedValue(new TokenizationError('No aceptada', 'cardNumber'));
     renderRoutes(routes, {
       path: `/checkout/${PRODUCT_ID}/details`,
       store: { extra: { cardTokenizer: tokenizer } }
@@ -86,6 +127,9 @@ describe('Step 2: card and delivery details', () => {
     await fillDetails();
 
     expect(await screen.findByText('No aceptada')).toBeInTheDocument();
+    expect(screen.getByLabelText('Número de la tarjeta')).toHaveAccessibleDescription(
+      expect.stringContaining('No aceptada')
+    );
   });
 
   it('shows the message of a failed registration', async () => {
@@ -227,6 +271,87 @@ describe('Step 3: summary', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/checkout/status/tx-7'));
   });
+
+  describe('after the tab was closed mid-payment (card and personal data are gone)', () => {
+    const reopened = {
+      preloadedState: {
+        checkout: {
+          ...readyCheckout,
+          customer: null,
+          customerId: null,
+          delivery: null,
+          card: null,
+          idempotencyKey: 'k-1',
+          submission: 'submitting' as const
+        }
+      }
+    };
+
+    it('goes to the registered payment instead of the details form', async () => {
+      let answerLookup: () => void = () => undefined;
+      mockApi({
+        'GET /products': catalog,
+        'GET /transactions': () =>
+          new Promise<Response>((resolve) => {
+            answerLookup = () => resolve(json(aTransaction({ id: 'tx-7' })));
+          }),
+        'GET /transactions/tx-7': () => json(aTransaction({ id: 'tx-7' }))
+      });
+      const { router } = renderRoutes(routes, {
+        path: `/checkout/${PRODUCT_ID}/summary`,
+        store: reopened
+      });
+
+      // Waits on the summary while checking: no redirect to a form that would pay again
+      expect(await screen.findByText('Verificando tu pago')).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe(`/checkout/${PRODUCT_ID}/summary`);
+      answerLookup();
+      await waitFor(() => expect(router.state.location.pathname).toBe('/checkout/status/tx-7'));
+    });
+
+    it('asks for the details again, keeping the key, when the payment never arrived', async () => {
+      mockApi({
+        'GET /products': catalog,
+        'GET /transactions': () =>
+          json({ status: 404, code: 'TRANSACTION_NOT_FOUND', detail: 'x' }, 404)
+      });
+      const { router, store } = renderRoutes(routes, {
+        path: `/checkout/${PRODUCT_ID}/summary`,
+        store: reopened
+      });
+
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(`/checkout/${PRODUCT_ID}/details`)
+      );
+      expect(store.getState().checkout).toMatchObject({
+        idempotencyKey: 'k-1',
+        submission: 'idle'
+      });
+    });
+  });
+
+  it('unblocks the Pay button with a message when the recovery lookup fails', async () => {
+    mockApi({
+      'GET /products': catalog,
+      'GET /checkout/quote': () => json(aQuote()),
+      'GET /payment-gateway/acceptance-tokens': () => json(acceptanceTokens),
+      'GET /transactions': () => json({ status: 500, code: 'UNEXPECTED_ERROR', detail: 'x' }, 500)
+    });
+    const { store } = renderRoutes(routes, {
+      path: `/checkout/${PRODUCT_ID}/summary`,
+      store: {
+        preloadedState: {
+          checkout: { ...readyCheckout, idempotencyKey: 'k-1', submission: 'submitting' }
+        }
+      }
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos confirmar');
+    expect(store.getState().checkout).toMatchObject({ idempotencyKey: 'k-1', submission: 'idle' });
+    expect(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /^Pagar \$/ })
+    ).not.toHaveAttribute('aria-busy');
+  });
 });
 
 describe('Steps 4 and 5: status and back to the store', () => {
@@ -264,7 +389,12 @@ describe('Steps 4 and 5: status and back to the store', () => {
         { timeout: 4_000 }
       )
     ).toBeInTheDocument();
-    expect(screen.getByText(/Te llevaremos a la tienda en/)).toBeInTheDocument();
+    // The ticking number is hidden from screen readers, which get one stable sentence
+    expect(screen.getByText(/Te llevaremos a la tienda en \d+ s\./)).toHaveAttribute(
+      'aria-hidden',
+      'true'
+    );
+    expect(screen.getByText('Te llevaremos a la tienda en 10 segundos.')).toBeInTheDocument();
 
     act(() => {
       jest.advanceTimersByTime(11_000);
@@ -314,12 +444,53 @@ describe('Steps 4 and 5: status and back to the store', () => {
     });
   });
 
-  it('handles an unknown transaction', async () => {
-    mockApi({ 'GET /products': catalog });
+  it('handles an unknown transaction without polling it again', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    let lookups = 0;
+    mockApi({
+      'GET /products': catalog,
+      'GET /transactions/unknown': () => {
+        lookups += 1;
+        return json({ status: 404, code: 'TRANSACTION_NOT_FOUND', detail: 'x' }, 404);
+      }
+    });
     const { router } = renderRoutes(routes, { path: '/checkout/status/unknown' });
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Volver a la tienda' }));
+    const back = await screen.findByRole('button', { name: 'Volver a la tienda' });
+    act(() => {
+      jest.advanceTimersByTime(10_000);
+    });
+    expect(lookups).toBe(1);
+    await userEvent.click(back);
 
     expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('keeps showing the payment when a single poll fails', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    let polls = 0;
+    mockApi({
+      'GET /products': catalog,
+      'GET /transactions/tx-1': () => {
+        polls += 1;
+        return polls === 2 ? json({ status: 502 }, 502) : json(aTransaction());
+      }
+    });
+    renderRoutes(routes, { path: '/checkout/status/tx-1' });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Estamos procesando tu pago' })
+    ).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(1_600);
+    });
+    await waitFor(() => expect(polls).toBeGreaterThanOrEqual(2));
+    act(() => {
+      jest.advanceTimersByTime(1_600);
+    });
+    await waitFor(() => expect(polls).toBeGreaterThanOrEqual(3));
+
+    expect(screen.getByRole('heading', { name: 'Estamos procesando tu pago' })).toBeInTheDocument();
+    expect(screen.queryByText('No encontramos esta transacción')).not.toBeInTheDocument();
   });
 });

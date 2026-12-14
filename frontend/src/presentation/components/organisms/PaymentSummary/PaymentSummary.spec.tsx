@@ -70,4 +70,16 @@ describe('PaymentSummary', () => {
     expect(onEdit).toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('Hiciste demasiados intentos');
   });
+
+  it('blocks paying again and editing while the payment is in progress', async () => {
+    const { onPay, onEdit } = setup({ paying: true });
+
+    await userEvent.click(screen.getByRole('button', { name: /Pagar/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Editar datos o tarjeta' }));
+
+    expect(screen.getByRole('button', { name: /Pagar/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Editar datos o tarjeta' })).toBeDisabled();
+    expect(onPay).not.toHaveBeenCalled();
+    expect(onEdit).not.toHaveBeenCalled();
+  });
 });

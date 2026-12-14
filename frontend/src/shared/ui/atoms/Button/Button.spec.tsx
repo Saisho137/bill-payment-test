@@ -45,6 +45,21 @@ describe('Button', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it('stays blocked while loading even when explicitly enabled', async () => {
+    const onClick = jest.fn();
+    render(
+      <Button loading disabled={false} onClick={onClick}>
+        Pagar
+      </Button>
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /Pagar/ }));
+
+    expect(screen.getByRole('button', { name: /Pagar/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Pagar/ })).toHaveAttribute('aria-busy', 'true');
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('renders an icon next to the label', () => {
     render(<Button icon={<svg data-testid='icon' />}>Con ícono</Button>);
 

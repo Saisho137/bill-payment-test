@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 import { formatExpiry } from '@/domain/card/card-expiry';
 import { detectBrand, formatCardNumber, maxCardLength } from '@/domain/card/card-number';
@@ -63,6 +63,13 @@ export function CheckoutDetailsForm({
   const [cvc, setCvc] = useState('');
   const [installments, setInstallments] = useState(initialInstallments);
   const brand = detectBrand(cardNumber);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Every submit result is a new object: after a failed one, take the user to the first
+  // problem instead of leaving focus on the button (the message may be far up the dialog)
+  useEffect(() => {
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errors]);
 
   // Errors belong to the last submit: once a field is edited its stale message is hidden
   const [edited, setEdited] = useState<{ source: FieldErrors; fields: ReadonlySet<string> }>({
@@ -96,7 +103,13 @@ export function CheckoutDetailsForm({
   };
 
   return (
-    <form className={styles.form} noValidate onSubmit={handleSubmit} aria-busy={submitting}>
+    <form
+      ref={formRef}
+      className={styles.form}
+      noValidate
+      onSubmit={handleSubmit}
+      aria-busy={submitting}
+    >
       <fieldset className={styles.section}>
         <legend className={styles.legend}>Tus datos</legend>
         <TextField

@@ -43,7 +43,8 @@ const write = (storage: Storage, key: string, data: unknown, now: number) =>
 
 /**
  * Splits the checkout between storages:
- * - localStorage: step progress and the idempotency key (shared by tabs: no double payment)
+ * - localStorage: step progress and the idempotency key. Other tabs read it when paying (see
+ *   payCheckout) and join an unfinished attempt instead of starting a second one
  * - sessionStorage: personal data and the card token, gone when the tab closes
  * Card number and CVC are never stored anywhere. A finished checkout clears both.
  */

@@ -32,7 +32,8 @@ export function Button({
       data-variant={variant}
       data-size={size}
       data-full-width={fullWidth || undefined}
-      disabled={disabled ?? loading}
+      // `||`, not `??`: callers pass `disabled={false}` explicitly and loading must still block
+      disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}
     >
