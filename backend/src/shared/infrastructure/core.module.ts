@@ -2,12 +2,14 @@ import { Global, Module } from '@nestjs/common';
 
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { CACHE } from '../application/cache.port';
-import { CLOCK, systemClock } from '../application/clock.port';
+import { CLOCK } from '../application/clock.port';
 import { FINGERPRINTER } from '../application/fingerprinter.port';
-import { ID_GENERATOR, uuidGenerator } from '../application/id-generator.port';
+import { ID_GENERATOR } from '../application/id-generator.port';
 import { RATE_LIMITER } from '../application/rate-limiter.port';
 
 import { InMemoryCache } from './cache/in-memory-cache';
+import { systemClock } from './clock/system-clock';
+import { uuidGenerator } from './ids/uuid-generator';
 import { InMemoryRateLimiter } from './rate-limit/in-memory-rate-limiter';
 import { SessionTokenService } from './security/session-token.service';
 

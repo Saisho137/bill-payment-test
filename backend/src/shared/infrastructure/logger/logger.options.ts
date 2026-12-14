@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Params } from 'nestjs-pino';
 
 import type { AppConfig } from '../../../config/app-config';
-import { sanitize } from '../../security/sensitive-data';
+import { sanitize } from '../security/sensitive-data';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 

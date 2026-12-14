@@ -1,7 +1,7 @@
 /**
  * Cross-cutting scrubbing of personal data (PII), secrets and technical details.
- * Pure functions without dependencies: any layer can call them (logs, error responses,
- * API payloads), and the logger applies them to every entry.
+ * Pure functions without dependencies, for the outer layers (logs, error responses, API
+ * payloads); the logger applies them to every entry.
  */
 
 export const REDACTED = '[REDACTED]';
