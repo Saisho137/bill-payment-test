@@ -3,7 +3,6 @@ package-lock.json
 coverage
 dist
 build
-docs
 test-results
 playwright-report
 blob-report

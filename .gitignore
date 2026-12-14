@@ -1,5 +1,5 @@
-# Private reference material (brand manuals, test instructions) - never published
-docs/
+# Private reference material (the test brief names the brand and has sandbox keys) - never published
+docs/*.pdf
 
 # Local-only notes and agent instructions
 CLAUDE.md

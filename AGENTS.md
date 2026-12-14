@@ -6,6 +6,7 @@ Instructions for AI coding agents working in this repository.
 
 - Infrastructure is Terraform (`infra/`), applied locally and from GitHub Actions; it overrides the CDK/CloudFormation preference below.
 - The AWS CLI profile for this project is `kiosko-checkout` (`us-east-1`).
+- `docs/` holds the deep documentation (README is the summary): when behavior, infrastructure or workflows change, update the matching page in the same pull request.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 
