@@ -26,6 +26,18 @@ variable "github_repository" {
   default     = "Saisho137/kiosko-checkout"
 }
 
+variable "github_owner_id" {
+  description = "Numeric id of the repository owner: GitHub's immutable OIDC subjects include it."
+  type        = string
+  default     = "99408718"
+}
+
+variable "github_repository_id" {
+  description = "Numeric id of the repository: GitHub's immutable OIDC subjects include it."
+  type        = string
+  default     = "1490608324"
+}
+
 variable "availability_zone" {
   description = "AZ of the API instance and the database (same AZ: no cross-AZ traffic)."
   type        = string
