@@ -17,6 +17,14 @@ GATEWAY_PUBLIC_KEY=$(env_value frontend/.env.local VITE_PAYMENT_GATEWAY_PUBLIC_K
 GATEWAY_ORIGIN=$(sed -n 's/^payment_gateway_origin *= *"\(.*\)"/\1/p' infra/terraform.tfvars)
 STATE_BUCKET=$(sed -n 's/^bucket *= *"\(.*\)"/\1/p' infra/backend.hcl)
 
+# A missing key would otherwise be stored as an empty secret
+for value in "$DOMAIN" "$GATEWAY_URL" "$GATEWAY_PUBLIC_KEY" "$GATEWAY_ORIGIN" "$STATE_BUCKET"; do
+  if [ -z "$value" ]; then
+    echo "Missing a value: check frontend/.env.local, infra/terraform.tfvars and infra/backend.hcl" >&2
+    exit 1
+  fi
+done
+
 environment() {
   name=$1
   reviewers=$2
