@@ -73,7 +73,7 @@ resource "aws_iam_role_policy" "github_cd" {
       {
         Sid      = "InvalidateCdn"
         Effect   = "Allow"
-        Action   = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"]
+        Action   = "cloudfront:CreateInvalidation"
         Resource = aws_cloudfront_distribution.main.arn
       },
       {
@@ -101,7 +101,7 @@ resource "aws_iam_role_policy" "github_cd" {
         # No resource-level permissions for these
         Sid      = "FollowDeploy"
         Effect   = "Allow"
-        Action   = ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations", "ec2:DescribeInstances"]
+        Action   = ["ssm:GetCommandInvocation", "ec2:DescribeInstances"]
         Resource = "*"
       }
     ]
@@ -109,7 +109,8 @@ resource "aws_iam_role_policy" "github_cd" {
 }
 
 # ---------------------------------------------------------------------------------------------
-# Power role: reads everything Terraform refreshes, writes only what the switch creates/destroys
+# Power role: reads everything Terraform refreshes (except the gateway keys, which Terraform never
+# manages), writes only what the switch creates/destroys
 # ---------------------------------------------------------------------------------------------
 
 resource "aws_iam_role" "github_power" {
@@ -129,6 +130,13 @@ resource "aws_iam_role_policy" "github_power" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      {
+        # ReadOnlyAccess would let the role decrypt every SecureString parameter
+        Sid      = "NoGatewayKeys"
+        Effect   = "Deny"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+        Resource = "arn:aws:ssm:${var.region}:${local.account_id}:parameter${local.ssm_prefix}/payment-gateway/*"
+      },
       {
         Sid    = "TerraformState"
         Effect = "Allow"
