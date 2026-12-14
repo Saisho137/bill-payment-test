@@ -1,5 +1,5 @@
 import type { DomainError, DomainErrorKind } from '../../../shared/domain/domain-error';
-import { sanitize } from '../../../shared/security/sensitive-data';
+import { sanitize } from '../../../shared/infrastructure/security/sensitive-data';
 
 /** RFC 9457 problem details, extended with a stable machine-readable `code`. */
 export interface ProblemDetails {
