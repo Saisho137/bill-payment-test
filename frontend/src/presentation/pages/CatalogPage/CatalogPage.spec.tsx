@@ -26,6 +26,8 @@ describe('CatalogPage', () => {
       screen.getByRole('heading', { level: 1, name: 'Tecnología que te acompaña' })
     ).toBeInTheDocument();
     expect(screen.queryByText('Cargando productos')).not.toBeInTheDocument();
+    // Same live region, now empty: it is never unmounted
+    expect(screen.getAllByRole('status')[0]).toBeEmptyDOMElement();
   });
 
   it('starts the checkout with the chosen product and quantity', async () => {

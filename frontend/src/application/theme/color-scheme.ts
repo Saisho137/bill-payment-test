@@ -19,12 +19,26 @@ export function storedScheme(): ColorScheme | null {
 /** What the user sees: the stored override, or the system preference */
 export const renderedScheme = (): ColorScheme => storedScheme() ?? systemScheme();
 
-/** The meta tag drives the CSS `color-scheme` (see tokens.css) */
+/**
+ * Browser UI color per scheme: --color-bg (--palette-paper / --palette-ink-900). Duplicated
+ * here and in public/theme-init.js because both run before or without the stylesheet.
+ */
+export const THEME_COLORS: Record<ColorScheme, string> = { light: '#fafafa', dark: '#1b1a19' };
+
+/**
+ * The meta tag drives the CSS `color-scheme` (see tokens.css). The theme-color tags carry a
+ * media query per system scheme, so a manual override has to rewrite both or the browser UI
+ * would keep following the system.
+ */
 export function applyScheme(override: ColorScheme | null): void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
   if (meta) {
     meta.content = override ?? 'light dark';
   }
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((themeColor) => {
+    const own: ColorScheme = themeColor.media.includes('dark') ? 'dark' : 'light';
+    themeColor.content = THEME_COLORS[override ?? own];
+  });
 }
 
 /**

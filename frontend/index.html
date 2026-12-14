@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <!-- Applies a stored light/dark override before first paint (external file: the CSP forbids inline scripts) -->
-    <script src="/theme-init.js"></script>
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1a19" />
+    <!-- Applies a stored light/dark override before first paint (external file: the CSP forbids inline scripts). After the theme-color tags, which it also updates -->
+    <script src="/theme-init.js"></script>
     <meta
       name="description"
       content="Kiosko: tienda demo de tecnología con pago seguro con tarjeta de crédito."

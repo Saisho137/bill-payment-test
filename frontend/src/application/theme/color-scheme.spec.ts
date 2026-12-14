@@ -8,6 +8,7 @@ import {
   renderedScheme,
   storedScheme,
   subscribeToScheme,
+  THEME_COLORS,
   toggleScheme
 } from './color-scheme';
 
@@ -38,6 +39,24 @@ describe('color scheme', () => {
     expect(toggleScheme()).toBe('dark');
     expect(localStorage.getItem(COLOR_SCHEME_KEY)).toBe('dark');
     expect(meta.content).toBe('dark');
+  });
+
+  it('makes the browser UI follow a manual scheme, and the system again without one', () => {
+    const themeColors = (['light', 'dark'] as const).map((scheme) => {
+      const tag = document.createElement('meta');
+      tag.name = 'theme-color';
+      tag.media = `(prefers-color-scheme: ${scheme})`;
+      tag.content = THEME_COLORS[scheme];
+      document.head.append(tag);
+      return tag;
+    });
+
+    applyScheme('dark');
+    expect(themeColors.map((tag) => tag.content)).toEqual(['#1b1a19', '#1b1a19']);
+
+    applyScheme(null);
+    expect(themeColors.map((tag) => tag.content)).toEqual(['#fafafa', '#1b1a19']);
+    themeColors.forEach((tag) => tag.remove());
   });
 
   it('removes the override when toggling back to the system scheme', () => {

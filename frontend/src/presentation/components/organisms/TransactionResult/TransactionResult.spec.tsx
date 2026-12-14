@@ -24,6 +24,23 @@ describe('TransactionResult', () => {
     expect(screen.getByText('#000042')).toBeInTheDocument();
     expect(screen.getByText('Ana P. · Medellín, Antioquia')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Volver' })).toBeInTheDocument();
+    expect(screen.getByRole('article')).toHaveAccessibleName('¡Listo! Tu pago fue aprobado');
+  });
+
+  it('labels each result by its own title', () => {
+    render(
+      <>
+        <TransactionResult transaction={aTransaction()} productName='X' />
+        <TransactionResult transaction={aTransaction({ status: 'DECLINED' })} productName='Y' />
+      </>
+    );
+
+    const ids = screen
+      .getAllByRole('article')
+      .map((article) => article.getAttribute('aria-labelledby'));
+    expect(new Set(ids).size).toBe(2);
+    expect(screen.getByRole('article', { name: 'Estamos procesando tu pago' })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Tu pago no fue aprobado' })).toBeInTheDocument();
   });
 
   it('shows the reason of a decline and hides the delivery', () => {

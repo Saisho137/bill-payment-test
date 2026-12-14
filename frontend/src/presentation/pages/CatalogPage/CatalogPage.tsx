@@ -8,6 +8,7 @@ import { useGetProductsQuery } from '@/infrastructure/api/catalog.api';
 import { toProblem } from '@/infrastructure/api/problem';
 import { Button } from '@/shared/ui/atoms/Button';
 import { Icon } from '@/shared/ui/atoms/Icon';
+import { VisuallyHidden } from '@/shared/ui/atoms/VisuallyHidden';
 import { StatusMessage } from '@/shared/ui/molecules/StatusMessage';
 
 import { ProductGrid, ProductGridSkeleton } from '../../components/organisms/ProductGrid';
@@ -81,10 +82,11 @@ export function CatalogPage() {
           Elige un producto y paga de forma segura con tu tarjeta de crédito Visa o Mastercard.
         </p>
       </hgroup>
-      {/* Announced once while the catalog loads; the skeleton itself is hidden from AT */}
-      <p className={styles.status} role='status'>
-        {isLoading ? 'Cargando productos' : ''}
-      </p>
+      {/* Announced once while the catalog loads; the skeleton itself is hidden from AT. The
+          region stays mounted (only its text changes) so screen readers keep tracking it. */}
+      <VisuallyHidden>
+        <span role='status'>{isLoading ? 'Cargando productos' : ''}</span>
+      </VisuallyHidden>
       <CatalogContent />
     </section>
   );
