@@ -62,6 +62,20 @@ function problemFromHttpException(exception: HttpException): ProblemDetails {
   };
 }
 
+/** Unexpected domain errors wrap the real failure: log its cause and internal message instead */
+function logContextOf(
+  exception: unknown,
+  problem: ProblemDetails
+): { readonly err: unknown; readonly message: string } {
+  if (
+    exception instanceof DomainErrorException &&
+    exception.domainError instanceof UnexpectedError
+  ) {
+    return { err: exception.domainError.cause, message: exception.domainError.message };
+  }
+  return { err: exception, message: problem.detail };
+}
+
 /** Every error leaves the API as RFC 9457 problem+json, without stack traces. */
 @Catch()
 export class ProblemDetailsFilter implements ExceptionFilter {
@@ -77,7 +91,9 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       response.setHeader('Retry-After', String(problem['retryAfterSeconds']));
     }
     if (problem.status >= 500) {
-      this.logger.error({ err: exception, path: request.originalUrl }, problem.detail);
+      // Logged once, here; the logger sanitizes the entry (cause included) before writing it
+      const { err, message } = logContextOf(exception, problem);
+      this.logger.error({ err, path: request.originalUrl }, message);
     }
 
     response
@@ -88,9 +104,6 @@ export class ProblemDetailsFilter implements ExceptionFilter {
 
   private toProblem(exception: unknown): ProblemDetails {
     if (exception instanceof DomainErrorException) {
-      if (exception.domainError instanceof UnexpectedError) {
-        this.logger.error({ err: exception.domainError.cause }, exception.domainError.message);
-      }
       return problemFromDomainError(exception.domainError);
     }
     if (exception instanceof HttpException) {
