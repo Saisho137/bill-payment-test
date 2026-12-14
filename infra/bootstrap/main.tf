@@ -27,6 +27,11 @@ data "aws_caller_identity" "current" {}
 
 resource "aws_s3_bucket" "state" {
   bucket = "kiosko-checkout-tfstate-${data.aws_caller_identity.current.account_id}"
+
+  # Holds the state of everything else: destroying it must be a deliberate, two-step change
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_s3_bucket_versioning" "state" {

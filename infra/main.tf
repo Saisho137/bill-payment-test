@@ -23,7 +23,7 @@ data "aws_subnets" "default" {
   }
   filter {
     name   = "availability-zone"
-    values = ["us-east-1a", "us-east-1b", "us-east-1c"]
+    values = formatlist("${var.region}%s", ["a", "b", "c"])
   }
 }
 
