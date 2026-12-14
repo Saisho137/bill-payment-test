@@ -47,6 +47,12 @@ const layerZones = [
     target: './src/presentation/**',
     from: ['./src/app/**'],
     message: 'The UI reaches the store through application hooks, not the composition root.'
+  },
+  {
+    // Ports live in the domain; only the composition root picks the adapter that implements them
+    target: ['./src/application/**', './src/presentation/**'],
+    from: ['./src/infrastructure/gateway/**'],
+    message: 'Depend on the CardTokenizer port (domain); src/app wires the gateway adapter.'
   }
 ];
 

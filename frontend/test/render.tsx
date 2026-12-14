@@ -5,7 +5,7 @@ import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 
 import { makeStore, type StoreOptions } from '@/app/store';
-import type { CardTokenizer } from '@/infrastructure/gateway/card-tokenizer';
+import type { CardTokenizer } from '@/domain/card/card-tokenizer';
 
 /** Tokenizer double: never calls the gateway */
 export const fakeTokenizer = (): CardTokenizer & {

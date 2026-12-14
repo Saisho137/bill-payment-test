@@ -1,5 +1,5 @@
 import type { TransactionStatus } from '@/domain/checkout/transaction';
-import type { Problem } from '@/infrastructure/api/problem';
+import type { Problem } from '@/domain/problem/problem';
 
 const minutes = (seconds: number): string => {
   const value = Math.max(1, Math.ceil(seconds / 60));
