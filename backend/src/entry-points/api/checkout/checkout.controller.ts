@@ -1,5 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -31,6 +32,7 @@ export class CheckoutController {
   @Get('checkout/quote')
   @ApiOperation({ summary: 'Payment summary: product amount, base fee, delivery fee and total' })
   @ApiOkResponse({ type: QuoteResponse })
+  @ApiBadRequestResponse({ type: ApiProblemResponse })
   @ApiNotFoundResponse({ type: ApiProblemResponse })
   @ApiConflictResponse({ type: ApiProblemResponse, description: 'Not enough units available' })
   async quote(@Query() query: QuoteQuery): Promise<QuoteResponse> {

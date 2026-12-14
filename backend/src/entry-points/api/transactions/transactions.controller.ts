@@ -49,7 +49,11 @@ export class TransactionsController {
     description: 'UUID v4 per checkout attempt'
   })
   @ApiCreatedResponse({ type: TransactionResponse })
-  @ApiBadRequestResponse({ type: ApiProblemResponse })
+  @ApiBadRequestResponse({
+    type: ApiProblemResponse,
+    description: 'Invalid body or missing/invalid Idempotency-Key header'
+  })
+  @ApiNotFoundResponse({ type: ApiProblemResponse, description: 'Product or customer not found' })
   @ApiConflictResponse({
     type: ApiProblemResponse,
     description: 'Out of stock, total changed or request in progress'
@@ -82,6 +86,10 @@ export class TransactionsController {
   })
   @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'UUID v4 sent when paying' })
   @ApiOkResponse({ type: TransactionResponse })
+  @ApiBadRequestResponse({
+    type: ApiProblemResponse,
+    description: 'Missing or invalid Idempotency-Key header'
+  })
   @ApiNotFoundResponse({
     type: ApiProblemResponse,
     description: 'The payment never reached the API'
@@ -97,6 +105,7 @@ export class TransactionsController {
   @Get(':id')
   @ApiOperation({ summary: 'Transaction status (refreshed from the gateway while PENDING)' })
   @ApiOkResponse({ type: TransactionResponse })
+  @ApiBadRequestResponse({ type: ApiProblemResponse, description: 'The id is not a UUID' })
   @ApiNotFoundResponse({ type: ApiProblemResponse })
   async findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<TransactionResponse> {
     return TransactionResponse.from(await resolveResult(this.getTransaction.execute({ id })));
